@@ -1,16 +1,23 @@
 # Proyecto uv del grupo de pruebas transversales (A10)
 [project]
 name = "pruebas-mercadoandino"
-version = "0.1.0"
-description = "A10: pruebas transversales de contrato, aceptacion y resiliencia"
+version = "2.0.0"
+description = "A10: pruebas transversales de contrato, seguridad, resiliencia, observabilidad y aceptacion"
 requires-python = ">=3.13"
-# Lo que necesitan los simuladores (fastapi, pydantic-settings) y las pruebas (httpx, pytest, pyyaml)
+# Lo que necesitan los simuladores (fastapi, pydantic-settings), las pruebas (httpx, pytest, pyyaml)
+# y, en el Parcial 2, los tokens (pyjwt), la resiliencia (tenacity, pybreaker) y los registros (structlog)
 dependencies = [
     "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic-settings>=2.6",
     "pytest>=8.3",
+    "pytest-asyncio>=0.24",
     "pyyaml>=6.0",
+    "pyjwt[crypto]>=2.10",
+    "tenacity>=9.0",
+    "pybreaker>=1.2",
+    "structlog>=24.4",
+    "opentelemetry-sdk>=1.28",
 ]
 
 [tool.pytest.ini_options]
@@ -18,7 +25,13 @@ dependencies = [
 pythonpath = ["."]
 # importlib evita choques entre archivos de prueba con el mismo nombre en carpetas distintas
 addopts = "--import-mode=importlib -ra"
+# Las pruebas asincronas (async def test_...) se ejecutan solas, sin decorador
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 # Marcador propio: "uv run pytest -m resiliencia" corre solo esas pruebas
 markers = [
     "resiliencia: apaga contenedores reales con docker compose (lento)",
 ]
+
+[tool.ruff]
+line-length = 120

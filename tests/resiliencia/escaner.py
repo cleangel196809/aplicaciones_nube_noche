@@ -24,7 +24,9 @@ def problemas_en_codigo(codigo: str, archivo: str = "<código>") -> list[str]:
             if isinstance(nodo, ast.Call) and getattr(nodo.func, "attr", getattr(nodo.func, "id", "")) == "AsyncClient":
                 # Regla 1: no crear un cliente por cada petición (dentro de una ruta)
                 if es_ruta(funcion):
-                    problemas.append(f"{archivo}:{nodo.lineno} AsyncClient creado por petición en la ruta {funcion.name}")
+                    problemas.append(
+                        f"{archivo}:{nodo.lineno} AsyncClient creado por petición en la ruta {funcion.name}"
+                    )
                 # Regla 2: todo cliente debe tener timeout explícito
                 if not any(k.arg == "timeout" for k in nodo.keywords):
                     problemas.append(f"{archivo}:{nodo.lineno} AsyncClient sin timeout")

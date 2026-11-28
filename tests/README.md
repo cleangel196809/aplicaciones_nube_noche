@@ -50,16 +50,16 @@ Las pruebas que dependen de un servicio apagado se **saltan** (`SKIPPED`) con un
 
 En cada Pull Request y en cada push a `main`:
 
-1. **Reglas:** `scripts/verificar_estructura.sh` y `grep` que exige que ninguna capa `app/servicios/` importe FastAPI.
+1. **Reglas:** `scripts/verificar_estructura.sh`, `scripts/verificar_parcial2.sh` (RS256, sin `verify_signature=False`, sin `print()`, mínimo de pruebas) y `grep` que exige que ninguna capa `app/servicios/` importe FastAPI.
 2. **Descubrir:** lista los servicios que tienen `pyproject.toml`. La matriz crece sola cuando un compañero integra su servicio.
-3. **Matriz por servicio:** `uv sync` y `pytest --cov=app --cov-fail-under=70`, con el resumen de cobertura publicado en la pestaña *Summary* de la ejecución.
+3. **Matriz por servicio:** `uv sync`, `ruff check`, `pytest --cov=app --cov-fail-under=70` (resumen en la pestaña *Summary*) y `docker build` de la imagen si el servicio trae `Dockerfile`.
 4. **Transversales:** `uv run pytest -v` en esta carpeta.
 
 ### Umbral de cobertura: 70 %
 
 - **Por qué no 100 %:** obliga a probar líneas triviales (por ejemplo, los `__init__.py` o los registros de log) y premia pruebas que no verifican nada.
 - **Por qué no 50 %:** con la mitad del código sin ejecutar, pueden quedar sin probar reglas de negocio completas, como el 409 de una reserva.
-- **70 %** es un punto medio habitual: cubre los caminos principales y los errores de negocio. Como referencia, `ms-confiabilidad` (A06) tiene **95 %**.
+- **70 %** es un punto medio habitual: cubre los caminos principales y los errores de negocio. Como referencia, `ms-confiabilidad` (A06) tiene **96 %**.
 - Si un servicio baja del 70 %, su trabajo en la matriz queda en rojo y el PR no debería integrarse.
 
 ## Matriz de trazabilidad (requisito → prueba)
@@ -98,3 +98,42 @@ En cada Pull Request y en cada push a `main`:
 - **Reserva excesiva con 500 unidades:** supera las 100 disponibles, pero no el tope `reserva_maxima_unidades` (1000). Así el resultado es 409 y no 422.
 - **`docker compose stop`** usa los nombres de las réplicas `ms-inventario-1/-2/-3` (variable `REPLICAS_INVENTARIO`), porque `ms-inventario` a secas no existe en compose.
 - **Reparto 6:4:2:** con pesos 3/2/1 y 12 peticiones, cada réplica atiende en proporción a su peso.
+
+## Parcial 2: contrato v2, seguridad, resiliencia y observabilidad
+
+Todo corre **sin Keycloak ni docker**: los tokens salen de `helpers_jwt.py` (clave RSA que nace y muere con la prueba) y las fallas se simulan con `httpx.MockTransport`.
+
+| Carpeta | Qué prueba |
+|---|---|
+| `contrato/` | `contratos.yaml` v2: rutas, verbos, **códigos de éxito** y **ámbitos** de los seis servicios |
+| `seguridad/` | Matriz 401 / 403 / 2xx generada desde `ambitos` del contrato, tokens inválidos y revisión estática del código real |
+| `resiliencia/` | Patrones de la semana 5 (`simuladores/resiliencia.py`): circuito, reintento y mamparo |
+| `observabilidad/` | Registros con `request_id` y `trace_id`, sin datos prohibidos |
+
+Cómo se salta lo que falta: las pruebas que leen el código real de un servicio (`seguridad/test_estatico.py`, `observabilidad/test_registros.py`) se saltan con un mensaje mientras ese servicio no tenga `app/seguridad.py` o `app/observabilidad.py`, y **se activan solas** cuando su dueño lo integra.
+
+### Matriz de trazabilidad del Parcial 2 (semana → requisito → prueba)
+
+| Semana | Requisito | Prueba |
+|---|---|---|
+| 1 | Contrato REST: ruta, verbo y **código** acordados (201, 204…) | `contrato/test_contratos.py::test_detecta_ruta_faltante`, `test_detecta_verbo_faltante`, `test_detecta_codigo_faltante` |
+| 1 | Los seis servicios declaran sus rutas del Parcial 2 y `/health/live` y `/health/ready` | `contrato/test_contratos.py::test_cada_servicio_declara_rutas_p2_y_health_ready[<servicio>]` |
+| 1–2 | Cada servicio levantado cumple el contrato v2 | `contrato/test_contratos.py::test_servicio_real_cumple_contrato[<servicio>]` |
+| 4 | Las rutas de salud son públicas (Consul no lleva token) | `seguridad/test_matriz.py::test_las_rutas_de_salud_son_publicas[<servicio>]` |
+| 5 | El reintento tiene tope (3 intentos) y solo se reintenta lo seguro | `resiliencia/test_patrones.py::test_el_reintento_tiene_tope_de_intentos`, `test_un_post_sin_idempotency_key_no_se_reintenta`, `test_reintento_se_recupera_si_la_dependencia_vuelve` |
+| 5 | El circuito abre, falla rápido (< 1 s, sin llamar) y cierra | `resiliencia/test_patrones.py::test_el_circuito_abre_y_con_el_circuito_abierto_falla_rapido_sin_llamar`, `test_el_circuito_se_cierra_tras_el_reset_sin_esperar_30_segundos` |
+| 5 | Un 4xx del negocio no abre el circuito | `resiliencia/test_patrones.py::test_un_404_del_negocio_no_abre_el_circuito` |
+| 5 | Dependencia caída responde en menos de 4 s | `resiliencia/test_patrones.py::test_dependencia_caida_responde_en_menos_de_4_segundos_con_los_tiempos_reales_de_espera` |
+| 5 | Mamparo lleno: 503 con `Retry-After` | `resiliencia/test_patrones.py::test_el_mamparo_rechaza_cuando_esta_lleno_y_se_libera_al_salir`, `test_mamparo_lleno_responde_503_con_retry_after` |
+| 6 | Registros JSON con `request_id` (se respeta el recibido) y `trace_id` | `observabilidad/test_registros.py::test_los_registros_son_json_con_request_id_y_trace_id[<servicio>]` |
+| 6 | Sin datos prohibidos (Ley 1581): censura en ejecución y revisión del código | `observabilidad/test_registros.py::test_los_datos_prohibidos_se_censuran[<servicio>]`, `test_ningun_print_ni_log_con_datos_prohibidos[<servicio>]` |
+| 7 | Sin token → 401 con `WWW-Authenticate`; sin el ámbito → 403; con el ámbito → 2xx (una fila por operación) | `seguridad/test_matriz.py::test_sin_token_401_token_sin_ambito_403_con_ambito_2xx[<servicio>:<VERBO ruta>]` |
+| 7 | Token expirado, audiencia o emisor erróneos, **HS256** y **`alg=none`** se rechazan | `seguridad/test_matriz.py::test_tokens_invalidos_responden_401[<defecto>-<servicio>]` |
+| 7 | Todo ámbito del contrato existe y es del servicio; toda escritura exige uno | `seguridad/test_matriz.py::test_los_ambitos_del_contrato_son_validos_y_del_servicio`, `test_toda_escritura_exige_un_ambito` |
+| 7 | RS256 fijado, `iss`, `aud` y `exp` obligatorios; sin `verify_signature=False` ni `X-Usuario`; sin secretos versionados | `seguridad/test_estatico.py::*` |
+
+### Preguntas de sustentación (A10)
+
+1. **¿Por qué probar `alg=none` y HS256 es seguridad y no un lujo?** Porque son los dos ataques clásicos a un JWT: un token sin firma, o firmado con la clave *pública* usada como secreto HMAC. Si el servicio acepta el algoritmo que declara el token, cualquiera puede fabricar un token «válido».
+2. **¿Cómo se prueba un circuito sin esperar 30 s?** El tiempo de reinicio es un parámetro (`reset_segundos`): la prueba usa 0,05 s y un `asyncio.sleep(0.08)`. El comportamiento es el mismo; solo cambia la escala del tiempo.
+3. **¿Qué umbral de cobertura?** 70 % (ver arriba): cubre los caminos de negocio sin obligar a probar líneas triviales, y con 100 % se premian pruebas que no verifican nada.

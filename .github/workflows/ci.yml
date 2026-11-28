@@ -22,6 +22,10 @@ jobs:
       # Script del docente: archivos obligatorios, sin .env, sin requests
       - name: Verificador del docente
         run: bash scripts/verificar_estructura.sh
+      # Script del Parcial 2: seguridad (RS256, sin verify_signature=False), sin print(), capas y minimo de pruebas.
+      # Sin --estricto: falla por lo incumplido, no por lo que un companero aun no integra (el docente corre --estricto).
+      - name: Verificador del Parcial 2
+        run: bash scripts/verificar_parcial2.sh
       # Falla si alguna capa app/servicios/ importa FastAPI o Starlette
       - name: La capa de servicio no importa FastAPI
         run: |
@@ -71,9 +75,16 @@ jobs:
       # Crea el entorno con las versiones exactas de uv.lock
       - name: Instalar dependencias
         run: uv sync
+      # Ruff: errores de sintaxis y de estilo basicos (E y F) en el codigo y en las pruebas del servicio
+      - name: Ruff
+        run: uv run --with ruff ruff check --select E,F --line-length 120 .
       # Corre las pruebas midiendo cobertura de app/; falla si queda por debajo del 70 %
       - name: Pruebas con cobertura (umbral 70 %, ver tests/README.md)
         run: uv run --with pytest-cov pytest -q --cov=app --cov-report=term --cov-fail-under=70
+      # Construye la imagen del servicio (si trae Dockerfile): asi se detecta un Dockerfile roto antes de integrar
+      - name: Construir imagen
+        run: |
+          if [ -f Dockerfile ]; then docker build -t "${{ matrix.servicio }}:ci" .; else echo "Sin Dockerfile: se omite"; fi
       # Publica la tabla de cobertura en la pestaña Summary (incluso si las pruebas fallaron)
       - name: Publicar resumen de cobertura
         if: always()
@@ -81,9 +92,9 @@ jobs:
           echo "### Cobertura de ${{ matrix.servicio }}" >> "$GITHUB_STEP_SUMMARY"
           uv run --with coverage coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || echo "Sin datos de cobertura" >> "$GITHUB_STEP_SUMMARY"
 
-  # 4. Pruebas transversales del grupo (contrato, aceptación con simuladores y resiliencia)
+  # 4. Pruebas transversales del grupo (contrato v2, seguridad, resiliencia, observabilidad y aceptación)
   pruebas-transversales:
-    name: Contrato, aceptación y resiliencia
+    name: Contrato, seguridad, resiliencia y observabilidad
     runs-on: ubuntu-latest
     # Todos los comandos se ejecutan dentro de tests/
     defaults:
@@ -97,6 +108,8 @@ jobs:
       # Crea el entorno del proyecto de pruebas
       - name: Instalar dependencias
         run: uv sync
-      # Corre contrato, aceptación y resiliencia (lo que necesita servicios reales se salta)
+      # Corre todo: lo que necesita un servicio real que aun no existe se salta con un mensaje claro
+      - name: Ruff de las pruebas
+        run: uv run --with ruff ruff check --select E,F --line-length 120 .
       - name: Ejecutar pytest
         run: uv run pytest -v

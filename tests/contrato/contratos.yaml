@@ -1,7 +1,13 @@
-# Contratos acordados en las fichas A01 a A06: ruta, verbos y códigos de éxito.
-# Si un servicio quita o renombra una ruta, la prueba de contrato falla (cambio rompiente).
+# Contratos v2 de los seis servicios (fichas A01 a A06 del Parcial 2).
+# Si un servicio quita o renombra una ruta, o cambia un codigo de exito, la prueba de contrato falla.
 # Agregar rutas nuevas NO rompe nada (cambio compatible).
-# Formato:  servicio -> puerto y rutas;  ruta -> {verbo: código de éxito}
+#
+# Formato por servicio:
+#   puerto  : puerto de la ficha
+#   rutas   : rutas del Parcial 1        -> {verbo: codigo de exito}   (los simuladores del P1 las cumplen)
+#   rutas_p2: rutas nuevas del Parcial 2 -> {verbo: codigo de exito}
+#   ambitos : "VERBO /ruta" -> ambito que exige (lo que NO aparece es publico). Contrato compartido:
+#             docs/CONVENCIONES-P2.md §1. Un 401 sin token y un 403 sin el ambito salen de aqui.
 
 ms-catalogo:
   puerto: 8001
@@ -10,6 +16,17 @@ ms-catalogo:
     /diagnostico: {get: 200}
     /api/v1/productos: {get: 200, post: 201}
     /api/v1/productos/{sku}: {get: 200, put: 200, delete: 204}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /api/v1/productos/{sku}: {patch: 200}
+    /api/v1/productos/{sku}/restauracion: {post: 200}
+  ambitos:
+    POST /api/v1/productos: catalogo:escribir
+    PUT /api/v1/productos/{sku}: catalogo:escribir
+    PATCH /api/v1/productos/{sku}: catalogo:escribir
+    DELETE /api/v1/productos/{sku}: catalogo:eliminar
+    POST /api/v1/productos/{sku}/restauracion: catalogo:eliminar
 
 ms-inventario:
   puerto: 8002
@@ -21,6 +38,25 @@ ms-inventario:
     /api/v1/existencias/{sku}: {get: 200, put: 200}
     /api/v1/existencias/{sku}/reservas: {post: 201}
     /api/v1/existencias/{sku}/reservas/{reserva_id}: {delete: 204}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /api/v1/existencias/{sku}: {delete: 204}
+    /api/v1/existencias/{sku}/ajustes: {get: 200, post: 201}
+    /api/v1/existencias/{sku}/reservas: {get: 200}
+    /api/v1/existencias/{sku}/reservas/{reserva_id}: {get: 200}
+  ambitos:
+    GET /api/v1/existencias: inventario:leer
+    GET /api/v1/existencias/{sku}: inventario:leer
+    POST /api/v1/existencias: inventario:ajustar
+    PUT /api/v1/existencias/{sku}: inventario:ajustar
+    DELETE /api/v1/existencias/{sku}: inventario:ajustar
+    POST /api/v1/existencias/{sku}/ajustes: inventario:ajustar
+    GET /api/v1/existencias/{sku}/ajustes: inventario:leer
+    POST /api/v1/existencias/{sku}/reservas: inventario:reservar
+    GET /api/v1/existencias/{sku}/reservas: inventario:leer
+    GET /api/v1/existencias/{sku}/reservas/{reserva_id}: inventario:leer
+    DELETE /api/v1/existencias/{sku}/reservas/{reserva_id}: inventario:reservar
 
 ms-pagos:
   puerto: 8004
@@ -30,6 +66,17 @@ ms-pagos:
     /api/v1/autorizaciones: {post: 201}
     /api/v1/autorizaciones/{autorizacion_id}: {get: 200}
     /api/v1/autorizaciones/{autorizacion_id}/anulacion: {put: 200}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /api/v1/autorizaciones: {get: 200}
+    /api/v1/autorizaciones/{autorizacion_id}/eventos: {get: 200}
+  ambitos:
+    POST /api/v1/autorizaciones: pagos:autorizar
+    GET /api/v1/autorizaciones: pagos:leer
+    GET /api/v1/autorizaciones/{autorizacion_id}: pagos:leer
+    PUT /api/v1/autorizaciones/{autorizacion_id}/anulacion: pagos:anular
+    GET /api/v1/autorizaciones/{autorizacion_id}/eventos: pagos:leer
 
 ms-pedidos:
   puerto: 8003
@@ -39,6 +86,18 @@ ms-pedidos:
     /api/v1/pedidos: {get: 200, post: 201}
     /api/v1/pedidos/{pedido_id}: {get: 200}
     /api/v1/diagnostico/inventario: {get: 200}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /api/v1/pedidos/{pedido_id}: {patch: 200, delete: 204}
+    /api/v1/pedidos/{pedido_id}/cancelacion: {put: 200}
+  ambitos:
+    POST /api/v1/pedidos: pedidos:crear
+    GET /api/v1/pedidos: pedidos:leer
+    GET /api/v1/pedidos/{pedido_id}: pedidos:leer
+    PATCH /api/v1/pedidos/{pedido_id}: pedidos:crear
+    PUT /api/v1/pedidos/{pedido_id}/cancelacion: pedidos:cancelar
+    DELETE /api/v1/pedidos/{pedido_id}: pedidos:cancelar
 
 bff-web:
   puerto: 8080
@@ -48,6 +107,19 @@ bff-web:
     /bff/v1/fichas/{sku}: {get: 200}
     /bff/v1/catalogo: {get: 200}
     /bff/v1/compras: {post: 201}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /bff/v1/compras: {get: 200}
+    /bff/v1/compras/{pedido_id}: {get: 200, patch: 200, delete: 204}
+    /bff/v1/compras/{pedido_id}/cancelacion: {put: 200}
+  ambitos:
+    POST /bff/v1/compras: pedidos:crear
+    GET /bff/v1/compras: pedidos:leer
+    GET /bff/v1/compras/{pedido_id}: pedidos:leer
+    PATCH /bff/v1/compras/{pedido_id}: pedidos:crear
+    PUT /bff/v1/compras/{pedido_id}/cancelacion: pedidos:cancelar
+    DELETE /bff/v1/compras/{pedido_id}: pedidos:cancelar
 
 ms-confiabilidad:
   puerto: 8005
@@ -61,3 +133,22 @@ ms-confiabilidad:
     /api/v1/presupuesto-error: {post: 200}
     /api/v1/latencia/cola-larga: {post: 200}
     /api/v1/latencia/compuesta: {post: 200}
+  rutas_p2:
+    /health/live: {get: 200}
+    /health/ready: {get: 200}
+    /api/v1/escenarios: {get: 200, post: 201}
+    /api/v1/escenarios/{escenario_id}: {get: 200, put: 200, patch: 200, delete: 204}
+  ambitos:
+    POST /api/v1/disponibilidad/serie: confiabilidad:leer
+    POST /api/v1/disponibilidad/paralelo: confiabilidad:leer
+    GET /api/v1/disponibilidad/mttr: confiabilidad:leer
+    POST /api/v1/mtbf/serie: confiabilidad:leer
+    POST /api/v1/presupuesto-error: confiabilidad:leer
+    POST /api/v1/latencia/cola-larga: confiabilidad:leer
+    POST /api/v1/latencia/compuesta: confiabilidad:leer
+    GET /api/v1/escenarios: confiabilidad:leer
+    GET /api/v1/escenarios/{escenario_id}: confiabilidad:leer
+    POST /api/v1/escenarios: confiabilidad:escribir
+    PUT /api/v1/escenarios/{escenario_id}: confiabilidad:escribir
+    PATCH /api/v1/escenarios/{escenario_id}: confiabilidad:escribir
+    DELETE /api/v1/escenarios/{escenario_id}: confiabilidad:escribir
