@@ -90,3 +90,39 @@ curl -X POST http://localhost:8005/api/v1/presupuesto-error -H "Content-Type: ap
 - Con la arquitectura actual (237,10 min de caída al mes) **no se cumple** este SLO: se gasta más que los 216 minutos permitidos.
 - Con dos réplicas de `ms-pagos` (151,18 min) **sí se cumple**, y sobran unos 65 minutos de presupuesto para despliegues y experimentos.
 - Por eso el SLO de 99,5 % sirve de **argumento para financiar la réplica** de `ms-pagos`. No propongo 99,9 % (43,2 min): exigiría replicar toda la cadena.
+---
+
+# Versión 2 (Parcial 2)
+
+## 6. Escenarios guardados (CRUD con persistencia)
+
+Desde el Parcial 2 la calculadora guarda escenarios en `ms-confiabilidad`. Cada servicio aporta `A efectiva = 1 − (1 − A)^réplicas` y la cadena es el producto. Los números de este documento se reproducen así (con un token con `confiabilidad:escribir`):
+
+```bash
+# La cadena de compra de la sección 1 como escenario guardado (hay que mandar el token)
+curl -X POST http://localhost:8005/api/v1/escenarios -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.9995},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.998}]}'
+# → indisponibilidad_minutos_mes ≈ 237,10 y cumple_slo = false
+
+# La opción (a) de la sección 2: dos réplicas de pagos, sin volver a escribir el escenario
+curl -X PATCH http://localhost:8005/api/v1/escenarios/1 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"replicas":{"ms-pagos":2}}'
+# → indisponibilidad_minutos_mes ≈ 151,18 y cumple_slo = true
+```
+
+El servicio recalcula el resultado cada vez que lee el escenario, así que si cambia una fórmula o un `minutos_mes` por defecto, los escenarios viejos se actualizan solos. Vector de control (se verifica en las pruebas): cinco servicios al 99,9 % dan ≈ 215,57 min/mes, y con dos réplicas de pagos ≈ 172,58 min/mes.
+
+## 7. SLO de los seis servicios
+
+Propuesta para `docs/SLO.md` (A11). Todos son a 30 días; presupuesto = (1 − SLO) × 43 200. Cada servicio de la cadena de compra lleva un SLO **más alto** que el de la cadena (99,5 %), porque en serie las indisponibilidades se suman.
+
+| Servicio | SLI de disponibilidad (peticiones sin 5xx) | SLO | Presupuesto (min) | SLI de latencia |
+|---|---|---|---|---|
+| `bff-web` | sin 5xx / total | 99,9 % | 43,2 | p95 < 500 ms |
+| `ms-pedidos` | sin 5xx / total | 99,9 % | 43,2 | p95 < 500 ms |
+| `ms-catalogo` | sin 5xx / total | 99,95 % | 21,6 | p95 lecturas < 300 ms |
+| `ms-inventario` | sin 5xx / total | 99,9 % | 43,2 | p95 < 300 ms |
+| `ms-pagos` | sin 5xx / total | 99,8 % | 86,4 | p95 < 800 ms (pasarela externa) |
+| `ms-confiabilidad` | sin 5xx / total | 99,5 % | **216** | p95 lecturas < 300 ms |
+
+Si A11 cambia un valor en `docs/SLO.md`, se actualiza esta tabla (manda `docs/SLO.md`).

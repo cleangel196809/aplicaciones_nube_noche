@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import Literal
 
 # Herramientas de Pydantic para definir restricciones avanzadas y validadores de campos
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 # Clases base de Pydantic Settings para mapear variables de entorno a atributos de clase
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +23,8 @@ class Configuracion(BaseSettings):
     # - extra="ignore": omite otras variables de entorno del sistema que no estén declaradas aquí
     model_config = SettingsConfigDict(env_prefix="CONFIABILIDAD_", extra="ignore")
 
+    # ---------- Parcial 1 (semanas 1 a 4): lo que ya teníamos ----------
+
     # Entorno de ejecución: solo acepta uno de los 4 valores indicados (por defecto: "local")
     entorno: Literal["local", "dev", "test", "prod"] = "local"
 
@@ -38,6 +40,53 @@ class Configuracion(BaseSettings):
     # Precisión de redondeo para cálculos; ge=0 y le=10 exigen un valor entre 0 y 10
     decimales_porcentaje: int = Field(default=4, ge=0, le=10)
 
+    # ---------- Parcial 2: persistencia (semanas 2 y 3) ----------
+
+    # Qué repositorio usa el servicio: "sql" en dev/prod y "memoria" en las pruebas
+    tipo_repositorio: Literal["memoria", "sql"] = "sql"
+
+    # Cadena de conexión. SQLite por defecto: el archivo vive en ./data y sobrevive al reinicio
+    url_bd: str = "sqlite:///./data/confiabilidad.db"
+
+    # Tope de filas por página en los listados (si piden más, 422)
+    pagina_tamano_maximo: int = Field(default=100, ge=1, le=200)
+
+    # ---------- Parcial 2: seguridad (semana 7) ----------
+
+    # Interruptor de la seguridad: solo se puede apagar en local y test (lo valida el model_validator)
+    seguridad_activa: bool = True
+
+    # Dónde Keycloak publica las claves públicas (JWKS). Nunca se copian al repositorio
+    jwks_url: str = "http://localhost:8090/realms/mercadoandino/protocol/openid-connect/certs"
+
+    # Quién emite los tokens (claim iss) y para quién son (claim aud)
+    emisor: str = "http://localhost:8090/realms/mercadoandino"
+    audiencia: str = "mercadoandino-api"
+
+    # ---------- Parcial 2: resiliencia (semana 5) ----------
+
+    # Este servicio es core y no llama a nadie, pero deja las claves del contrato comunes
+    reintentos_max: int = Field(default=3, ge=1, le=5)
+    breaker_fallos: int = Field(default=5, ge=1)
+    breaker_reset_segundos: float = Field(default=30.0, gt=0)
+
+    # Cuántas escrituras simultáneas aguanta el mamparo antes de responder 503 + Retry-After
+    mamparo_max_concurrentes: int = Field(default=20, ge=1)
+
+    # ---------- Parcial 2: observabilidad (semana 6) ----------
+
+    # Dónde está el Collector de OpenTelemetry (gRPC). En compose: http://otel-collector:4317
+    otlp_endpoint: str = "http://localhost:4317"
+
+    # ---------- Parcial 2: registro en Consul (semana 4) ----------
+
+    # Si viene vacío, el servicio no se registra (modo local). En compose: http://consul:8500
+    consul_url: str = ""
+
+    # Puerto y nombre con los que se anuncia la réplica
+    puerto_servicio: int = Field(default=8005, ge=1, le=65535)
+    host_anunciado: str = "localhost"
+
     @field_validator("nivel_log")
     @classmethod
     def validar_nivel_log(cls, valor: str) -> str:
@@ -51,6 +100,13 @@ class Configuracion(BaseSettings):
 
         # Retorna el valor ya transformado y validado
         return valor
+
+    @model_validator(mode="after")
+    def seguridad_no_se_apaga_en_prod(self) -> "Configuracion":
+        """Falla temprano: un servicio en dev o prod jamás arranca sin seguridad."""
+        if self.entorno in {"dev", "prod"} and not self.seguridad_activa:
+            raise ValueError("seguridad_activa=false solo se permite en local y test")
+        return self
 
 
 @lru_cache

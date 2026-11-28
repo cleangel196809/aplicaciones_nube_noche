@@ -36,6 +36,32 @@ def minutos_caidos(disponibilidad: float, minutos_mes: int) -> float:
     return (1 - disponibilidad) * minutos_mes
 
 
+def disponibilidad_efectiva(disponibilidad: float, replicas: int) -> float:
+    """A efectiva de UN servicio con réplicas: 1-(1-A)^replicas (con 1 réplica es A)."""
+    return disponibilidad_paralelo(disponibilidad, replicas)
+
+
+def evaluar_escenario(
+    servicios: list[tuple[float, int]], slo: float, minutos_mes: int
+) -> dict:
+    """Calcula el resultado completo de un escenario.
+
+    `servicios` es una lista de (disponibilidad, replicas). Cada servicio aporta su A efectiva
+    y la cadena entera es el PRODUCTO de las efectivas (todos deben funcionar a la vez).
+    Función pura: no sabe de HTTP, de la base de datos ni de la configuración.
+    """
+    efectivas = [disponibilidad_efectiva(a, n) for a, n in servicios]
+    total = disponibilidad_serie(efectivas)
+    return {
+        "efectivas": efectivas,
+        "disponibilidad_total": total,
+        "indisponibilidad_minutos_mes": minutos_caidos(total, minutos_mes),
+        "presupuesto_minutos": presupuesto_error(slo) * minutos_mes,
+        # 1e-12 de tolerancia: evita que un 0.99499999999 por redondeo de float dé un falso "no cumple"
+        "cumple_slo": total >= slo - 1e-12,
+    }
+
+
 def probabilidad_evitar_cola(percentil: float, llamadas: int) -> float:
     """p^n: probabilidad de que NINGUNA de las n llamadas sea lenta."""
     return percentil ** llamadas

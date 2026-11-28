@@ -1,0 +1,8 @@
+{"escenario_id": 1, "creado_por": "omar.operador", "event": "escenario_creado", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "request_id": "fa61adb6f81e40c6b309f8eb6277e659", "servicio": "ms-confiabilidad", "span_id": "15c283dfa849f2bc", "level": "info", "timestamp": "2026-11-28T21:44:33.629826Z"}
+{"ruta": "/api/v1/escenarios", "metodo": "POST", "estado": 201, "event": "peticion", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "request_id": "fa61adb6f81e40c6b309f8eb6277e659", "servicio": "ms-confiabilidad", "span_id": "15c283dfa849f2bc", "level": "info", "timestamp": "2026-11-28T21:44:33.630850Z"}
+{"name": "POST /api/v1/escenarios http receive", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "15c283dfa849f2bc", "service.name": "ms-confiabilidad", "attrs": {}}
+{"name": "confiabilidad.calcular", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "15c283dfa849f2bc", "service.name": "ms-confiabilidad", "attrs": {"confiabilidad.operacion": "crear", "confiabilidad.servicios": 1, "confiabilidad.cumple_slo": true}}
+{"name": "POST /api/v1/escenarios http send", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "15c283dfa849f2bc", "service.name": "ms-confiabilidad", "attrs": {}}
+{"name": "POST /api/v1/escenarios http send", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "15c283dfa849f2bc", "service.name": "ms-confiabilidad", "attrs": {}}
+{"name": "POST /api/v1/escenarios http send", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "15c283dfa849f2bc", "service.name": "ms-confiabilidad", "attrs": {}}
+{"name": "POST /api/v1/escenarios", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "parent": "00f067aa0ba902b7", "service.name": "ms-confiabilidad", "attrs": {}}

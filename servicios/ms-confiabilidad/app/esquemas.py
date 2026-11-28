@@ -1,10 +1,12 @@
 """Contrato HTTP: qué JSON entra y qué JSON sale de cada endpoint."""
 # Importa Annotated para adjuntar metadatos de validación a tipos de datos
 # Importa Literal para restringir valores a opciones de texto específicas
+# datetime para el campo creado_en de los escenarios
+from datetime import datetime
 from typing import Annotated, Literal
 
 # Importa BaseModel para definir esquemas JSON y Field para reglas de validación
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # ==============================================================================
 # TIPOS REUTILIZABLES (Custom Types con Annotated)
@@ -189,3 +191,94 @@ class CompuestaSalida(BaseModel):
 
     # Explicación de la fórmula empleada según la estrategia
     formula: str
+
+# ==============================================================================
+# 5. ESQUEMAS DE ESCENARIOS (Parcial 2: CRUD con persistencia)
+# ==============================================================================
+
+class ServicioEscenarioEntrada(BaseModel):
+    """Un servicio dentro de un escenario: su disponibilidad y cuántas réplicas tiene."""
+
+    # Nombre del servicio (ej: "pagos"); sirve de llave para el PATCH de réplicas
+    nombre: str = Field(min_length=1, max_length=120)
+
+    # Disponibilidad de UNA réplica (entre 0 y 1)
+    disponibilidad: Fraccion
+
+    # Réplicas en paralelo; 1 significa "sin redundancia" (le=100 evita 10^9 réplicas por error)
+    replicas: int = Field(default=1, ge=1, le=100)
+
+
+class EscenarioEntrada(BaseModel):
+    """JSON de entrada para crear (POST) o reemplazar (PUT) un escenario."""
+
+    # Nombre único del escenario (si se repite, 409)
+    nombre: str = Field(min_length=1, max_length=120)
+
+    # Objetivo de nivel de servicio contra el que se compara el resultado
+    slo: Fraccion
+
+    # La cadena de servicios (todos deben funcionar a la vez): al menos uno
+    servicios: list[ServicioEscenarioEntrada] = Field(min_length=1)
+
+    # Minutos del mes; si no viene se usa minutos_mes_defecto de la configuración
+    minutos_mes: MinutosMes
+
+    @model_validator(mode="after")
+    def nombres_de_servicio_unicos(self) -> "EscenarioEntrada":
+        """Dos servicios con el mismo nombre harían ambiguo el PATCH de réplicas."""
+        nombres = [s.nombre for s in self.servicios]
+        if len(nombres) != len(set(nombres)):
+            raise ValueError("Los nombres de los servicios del escenario no pueden repetirse")
+        return self
+
+
+class EscenarioActualizar(BaseModel):
+    """PATCH: cambia solo el slo y/o las réplicas de algunos servicios (debe venir al menos uno)."""
+
+    # Nuevo objetivo de servicio (opcional)
+    slo: Fraccion | None = None
+
+    # Réplicas nuevas por nombre de servicio, ej: {"pagos": 2}
+    replicas: dict[str, Annotated[int, Field(ge=1, le=100)]] | None = None
+
+    @model_validator(mode="after")
+    def al_menos_un_campo(self) -> "EscenarioActualizar":
+        """Un PATCH vacío no cambia nada: se rechaza con 422 para no devolver un 200 engañoso."""
+        if not self.model_fields_set:
+            raise ValueError("Envie slo o replicas para actualizar")
+        return self
+
+
+class ServicioEscenarioSalida(BaseModel):
+    """Un servicio del escenario, con su disponibilidad efectiva ya calculada."""
+
+    nombre: str
+    disponibilidad: float
+    replicas: int
+
+    # A efectiva = 1 - (1 - A)^replicas
+    disponibilidad_efectiva: float
+
+
+class EscenarioSalida(BaseModel):
+    """JSON de respuesta: el escenario guardado MÁS su resultado calculado."""
+
+    id: int
+    nombre: str
+    slo: float
+    servicios: list[ServicioEscenarioSalida]
+
+    # Los minutos del mes que realmente se usaron en el cálculo
+    minutos_mes: int
+
+    # Sub del token de quien lo creó (nunca un campo del cuerpo)
+    creado_por: str
+    creado_en: datetime
+
+    # ----- Resultado calculado -----
+    disponibilidad_total: float
+    porcentaje: str
+    indisponibilidad_minutos_mes: float
+    presupuesto_minutos: float
+    cumple_slo: bool

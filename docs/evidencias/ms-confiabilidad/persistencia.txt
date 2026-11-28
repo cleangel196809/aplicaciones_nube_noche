@@ -1,0 +1,13 @@
+### 1) Se crea el escenario "para-reiniciar" con el servicio en marcha
+POST -> HTTP 201
+
+### 2) Se APAGA el servicio (proceso uvicorn terminado)
+(el servicio se volvio a arrancar con: uv run uvicorn app.main:app --port 8005, mismo archivo SQLite)
+
+### 3) Servicio ARRANCADO DE NUEVO sobre el mismo archivo: el escenario sigue ahi
+$ curl http://localhost:8005/api/v1/escenarios/1 -H "Authorization: Bearer <TOKEN>"
+HTTP/1.1 200 OK
+{"id":1,"nombre":"para-reiniciar","slo":0.99,"servicios":[{"nombre":"pagos","disponibilidad":0.999,"replicas":2,"disponibilidad_efectiva":0.999999}],"minutos_mes":43200,"creado_por":"omar.operador","creado_en":"2026-11-28T21:43:54
+$ curl http://localhost:8005/api/v1/escenarios  (cabecera X-Total-Count)
+HTTP/1.1 200 OK
+x-total-count: 1

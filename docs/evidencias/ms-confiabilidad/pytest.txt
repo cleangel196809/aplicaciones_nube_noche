@@ -1,0 +1,76 @@
+........................................................................ [ 75%]
+.......................                                                  [100%]
+============================== warnings summary ===============================
+  C:\ProyectoLenguajesDeProgramacionParaLaNube\aplicaciones_nube_noche\servicios\ms-confiabilidad\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_persistencia.py::test_los_datos_sobreviven_al_reinicio
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\functools.py:440: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A58966B0>
+    def _unwrap_partialmethod(func):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_persistencia.py::test_los_datos_sobreviven_al_reinicio
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\functools.py:440: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A5864310>
+    def _unwrap_partialmethod(func):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_resiliencia.py::test_mamparo_lleno_tambien_protege_put_y_patch
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\typing.py:2555: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A5894F40>
+    def get_origin(tp):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_resiliencia.py::test_mamparo_lleno_tambien_protege_put_y_patch
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\typing.py:2555: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A52ED8A0>
+    def get_origin(tp):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_resiliencia.py::test_mamparo_lleno_tambien_protege_put_y_patch
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\typing.py:2555: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A58648B0>
+    def get_origin(tp):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_resiliencia.py::test_mamparo_lleno_tambien_protege_put_y_patch
+  C:\Users\candr\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\typing.py:2555: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000241A58945E0>
+    def get_origin(tp):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.13.18-final-0 _______________
+
+Name                             Stmts   Miss  Cover   Missing
+--------------------------------------------------------------
+app\__init__.py                      0      0   100%
+app\config.py                       42      2    95%   99, 116
+app\dependencias.py                 43      1    98%   61
+app\descubrimiento.py               27      2    93%   56-57
+app\dominio\__init__.py              0      0   100%
+app\dominio\calculos.py             27      0   100%
+app\dominio\modelos.py              16      0   100%
+app\errores.py                      18      0   100%
+app\esquemas.py                     93      0   100%
+app\main.py                         73     12    84%   65-76, 145-146
+app\metricas.py                     13      0   100%
+app\observabilidad.py               40      2    95%   93-95
+app\repositorios\__init__.py         8      0   100%
+app\repositorios\base.py             9      0   100%
+app\repositorios\memoria.py         40      0   100%
+app\repositorios\sql.py             87      3    97%   138-140
+app\resiliencia.py                  12      0   100%
+app\rutas\__init__.py                0      0   100%
+app\rutas\confiabilidad.py          27      0   100%
+app\rutas\escenarios.py             32      0   100%
+app\rutas\salud.py                  24      0   100%
+app\seguridad.py                    17      1    94%   26
+app\servicios\__init__.py            0      0   100%
+app\servicios\confiabilidad.py      67     10    85%   25, 31, 37-38, 50, 76, 91, 114, 121, 125
+app\servicios\escenarios.py         69      0   100%
+--------------------------------------------------------------
+TOTAL                              784     33    96%
+95 passed, 7 warnings in 8.05s

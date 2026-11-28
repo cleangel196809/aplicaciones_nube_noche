@@ -1,20 +1,43 @@
 [project]
 name = "ms-confiabilidad"
-version = "0.1.0"
+version = "2.0.0"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.162.2",
     "pydantic-settings>=2.16.2",
     "uvicorn>=0.54.0",
+    # Parcial 2: persistencia (semana 2)
+    "sqlmodel>=0.0.22",
+    # Parcial 2: seguridad (semana 7). httpx tambien lo usa el registro en Consul
+    "pyjwt[crypto]>=2.10",
+    "httpx>=0.28.1",
+    # Parcial 2: observabilidad (semana 6)
+    "structlog>=24.4",
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.28",
+    "opentelemetry-exporter-prometheus>=0.49b0",
+    "prometheus-client>=0.21",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "pytest>=9.2.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
 ]
 
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Reglas: errores (E, F), imports ordenados (I), sintaxis moderna (UP) y errores comunes (B)
+select = ["E", "F", "I", "UP", "B"]

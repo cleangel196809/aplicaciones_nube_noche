@@ -3,10 +3,10 @@
 from typing import Annotated
 
 # Importa APIRouter para declarar grupos de rutas y Query para validar parámetros GET en URL
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-# Importa la dependencia que inyecta la instancia del servicio de confiabilidad
-from app.dependencias import ServicioDep
+# Importa la dependencia que inyecta el servicio de cálculos y la que exige el ámbito de lectura
+from app.dependencias import AMBITO_LEER, ServicioDep, requiere_ambito
 
 # Importa todos los esquemas Pydantic de entrada (DTOs de petición) y salida (DTOs de respuesta)
 from app.esquemas import (
@@ -24,8 +24,14 @@ from app.esquemas import (
     SerieEntrada,
 )
 
-# Inicializa el enrutador aplicando el prefijo de versión '/api/v1' y la etiqueta OpenAPI 'confiabilidad'
-router = APIRouter(prefix="/api/v1", tags=["confiabilidad"])
+# Inicializa el enrutador aplicando el prefijo de versión '/api/v1' y la etiqueta OpenAPI 'confiabilidad'.
+# Parcial 2: dependencies=[...] hace que TODAS las rutas de cálculo exijan el ámbito confiabilidad:leer
+# (sin token 401, con token sin ámbito 403). Se declara una vez aquí en vez de repetirlo en cada ruta.
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["confiabilidad"],
+    dependencies=[Depends(requiere_ambito(AMBITO_LEER))],
+)
 
 
 # Endpoint POST para calcular la disponibilidad total de componentes en serie
