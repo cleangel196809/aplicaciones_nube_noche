@@ -1,0 +1,7 @@
+entorno: dev
+nivel_log: INFO
+docs_habilitada: true
+pagina_tamano_maximo: 100
+tipo_repositorio: sql
+url_bd: sqlite:///./data/pedidos_dev.db
+seguridad_activa: true

@@ -1,0 +1,15 @@
+entorno: local
+nivel_log: INFO
+docs_habilitada: true
+pagina_tamano_maximo: 100
+tipo_repositorio: sql
+url_bd: sqlite:///./data/pedidos.db
+seguridad_activa: true
+jwks_url: http://localhost:8090/realms/mercadoandino/protocol/openid-connect/certs
+emisor: http://localhost:8090/realms/mercadoandino
+audiencia: mercadoandino-api
+reintentos_max: 3
+breaker_fallos: 5
+breaker_reset_segundos: 30.0
+mamparo_max_concurrentes: 20
+otlp_endpoint: http://localhost:4317
