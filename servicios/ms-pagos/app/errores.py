@@ -19,6 +19,10 @@ class ErrorDominio(Exception):
         """Campos adicionales que acompañan a ``detail`` en la respuesta."""
         return {}
 
+    def encabezados(self) -> dict[str, str]:
+        """Cabeceras HTTP adicionales (por ejemplo ``Retry-After``)."""
+        return {}
+
 
 # --- Reglas de negocio -------------------------------------------------------
 
@@ -36,6 +40,13 @@ class AutorizacionNoEncontrada(ErrorDominio):
 
     def __init__(self, autorizacion_id: str) -> None:
         super().__init__(f"No existe la autorizacion {autorizacion_id}")
+
+
+class LimiteFueraDeRango(ErrorDominio):
+    """El ``limite`` del listado está fuera de 1..``PAGOS_PAGINA_TAMANO_MAXIMO`` → 422."""
+
+    def __init__(self, limite: int, maximo: int) -> None:
+        super().__init__(f"limite debe estar entre 1 y {maximo} (recibido: {limite})")
 
 
 class StockInsuficiente(ErrorDominio):
@@ -65,11 +76,23 @@ class PagoRechazado(ErrorDominio):
 
 
 class DependenciaNoDisponible(ErrorDominio):
-    """Conexión rechazada, sin DNS o sin poder conectar a tiempo → 503."""
+    """Conexión rechazada, sin DNS, sin poder conectar a tiempo o circuito abierto → 503.
 
-    def __init__(self, servicio: str) -> None:
-        super().__init__(f"{servicio} no disponible")
+    Con el circuito abierto se responde en milisegundos, sin tocar la red, y
+    ``Retry-After`` indica cuándo vale la pena volver a intentar.
+    """
+
+    def __init__(
+        self, servicio: str, circuito_abierto: bool = False, reintentar_en: int = 5
+    ) -> None:
+        sufijo = " (circuito abierto)" if circuito_abierto else ""
+        super().__init__(f"{servicio} no disponible{sufijo}")
         self.servicio = servicio
+        self.circuito_abierto = circuito_abierto
+        self.reintentar_en = reintentar_en
+
+    def encabezados(self) -> dict[str, str]:
+        return {"Retry-After": str(self.reintentar_en)}
 
 
 class DependenciaSinRespuesta(ErrorDominio):
@@ -86,3 +109,25 @@ class DependenciaRespondioMal(ErrorDominio):
     def __init__(self, servicio: str) -> None:
         super().__init__(f"{servicio} respondio mal")
         self.servicio = servicio
+
+
+class AccesoDenegadoPorDependencia(ErrorDominio):
+    """La dependencia rechazó el token reenviado del usuario (401/403) → 403.
+
+    No es una falla técnica: el usuario no tiene permiso en ese otro servicio.
+    """
+
+    def __init__(self, servicio: str) -> None:
+        super().__init__(f"{servicio} rechazó el acceso con el token del usuario")
+        self.servicio = servicio
+
+
+class SistemaSaturado(ErrorDominio):
+    """Mamparo lleno: se rechaza rápido para proteger al resto del servicio → 503."""
+
+    def __init__(self, reintentar_en: int = 1) -> None:
+        super().__init__("Servicio saturado, intente de nuevo")
+        self.reintentar_en = reintentar_en
+
+    def encabezados(self) -> dict[str, str]:
+        return {"Retry-After": str(self.reintentar_en)}

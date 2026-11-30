@@ -1,5 +1,6 @@
 """Contrato HTTP de ms-pagos. Los esquemas de entrada y de salida son distintos."""
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -7,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 # Internamente Decimal (sin errores de redondeo); en JSON sale como número.
 Dinero = Annotated[Decimal, PlainSerializer(float, return_type=float, when_used="json")]
+
+EstadoTexto = Literal["AUTORIZADA", "ANULADA"]
 
 
 class SaludSalida(BaseModel):
@@ -44,4 +47,13 @@ class AutorizacionRespuesta(BaseModel):
     total: Dinero
     medio_pago: str
     reserva_id: str | None
-    estado: Literal["AUTORIZADA", "ANULADA"]
+    estado: EstadoTexto
+    creada_en: datetime
+
+
+class EventoRespuesta(BaseModel):
+    """Una línea del historial de auditoría de un pago."""
+
+    estado: EstadoTexto
+    fecha: datetime
+    sub: str = Field(description="Quién hizo el cambio (reclamación «sub» del token)")

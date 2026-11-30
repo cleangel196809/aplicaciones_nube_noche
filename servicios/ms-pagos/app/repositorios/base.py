@@ -1,19 +1,44 @@
 """Contratos de persistencia (``Protocol``: tipado estructural, sin herencia).
 
 El servicio depende de estas interfaces, no de una implementación concreta.
-Hoy se usan las de ``memoria.py``; mañana podría ser SQL o Redis sin tocar el servicio.
+Hay dos implementaciones intercambiables por configuración
+(``PAGOS_TIPO_REPOSITORIO``): ``memoria.py`` (pruebas) y ``sql.py`` (por defecto).
 """
 
 import asyncio
 from typing import Protocol
 
-from app.dominio import Autorizacion
+from app.dominio import Autorizacion, EstadoAutorizacion, Evento
 
 
 class RepositorioAutorizaciones(Protocol):
-    async def guardar(self, autorizacion: Autorizacion) -> None: ...
+    async def guardar(self, autorizacion: Autorizacion) -> None:
+        """Crea o actualiza la autorización."""
+        ...
 
     async def obtener(self, autorizacion_id: str) -> Autorizacion | None: ...
+
+    async def listar(
+        self,
+        estado: EstadoAutorizacion | None,
+        sku: str | None,
+        limite: int,
+        desplazamiento: int,
+    ) -> tuple[list[Autorizacion], int]:
+        """Página filtrada (más recientes primero) y total sin paginar (``X-Total-Count``)."""
+        ...
+
+    async def agregar_evento(self, evento: Evento) -> None:
+        """Solo agrega: el historial de auditoría nunca se modifica."""
+        ...
+
+    async def eventos(self, autorizacion_id: str) -> list[Evento]:
+        """Historial en orden cronológico."""
+        ...
+
+    async def verificar(self) -> None:
+        """Lanza una excepción si el almacén no responde (``/health/ready``)."""
+        ...
 
 
 class AlmacenIdempotencia(Protocol):
