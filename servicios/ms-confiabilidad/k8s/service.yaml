@@ -1,0 +1,12 @@
+# Nombre estable dentro del clúster: http://ms-confiabilidad (DNS interno, puerto 80 → 8005).
+# Solo envía tráfico a los pods que pasan la readiness.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-confiabilidad
+  labels: {app: ms-confiabilidad}
+spec:
+  type: ClusterIP
+  selector: {app: ms-confiabilidad}
+  ports:
+    - {name: http, port: 80, targetPort: http}

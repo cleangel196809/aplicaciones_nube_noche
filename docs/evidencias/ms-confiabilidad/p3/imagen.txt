@@ -1,0 +1,21 @@
+# Imágenes: docker image ls, id -u, tamaño en bytes, trivy (CRITICAL/HIGH con arreglo) y docker history
+# 2026-12-05 07:44:38 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ docker image ls mercadoandino/ms-confiabilidad
+REPOSITORY:TAG                                       SIZE
+mercadoandino/ms-confiabilidad:1.0.0                 216MB
+
+$ docker run --rm mercadoandino/ms-confiabilidad:1.0.0 id -u  →  10001   ·   215528116 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-confiabilidad:1.0.0  →  salida 0 (0 = ninguna)
+
+$ docker history mercadoandino/ms-confiabilidad:1.0.0
+SIZE      CREATED BY
+0B        CMD ["uvicorn" "app.main:app" "--host" "0.0.…
+0B        HEALTHCHECK {Test:[CMD python -c import urll…
+0B        EXPOSE 8005/tcp
+0B        USER 10001
+0B        ENV PATH=/app/.venv/bin:/usr/local/bin:/usr/…
+116MB     COPY --chown=andino:andino /app /app # build…
+8.19kB    WORKDIR /app
+47.8MB    COPY / / # buildkit
+

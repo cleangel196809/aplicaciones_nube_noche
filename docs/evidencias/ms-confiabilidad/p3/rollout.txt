@@ -1,0 +1,76 @@
+# A06 · rollout status y rollout undo de ms-confiabilidad con 20 operadores de Locust activos
+# 2026-12-05 07:44:50 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ kubectl -n mercadoandino get deploy,pods,svc,hpa,pdb -l app=ms-confiabilidad -o wide
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                 SELECTOR
+deployment.apps/ms-confiabilidad   3/3     3            3           17m   api          mercadoandino/ms-confiabilidad:1.0.0   app=ms-confiabilidad
+
+NAME                                    READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+pod/ms-confiabilidad-66896f5d59-78j4g   1/1     Running   0          15m     10.244.0.35   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-dlr74   1/1     Running   0          6m22s   10.244.0.46   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-p4jq8   1/1     Running   0          15m     10.244.0.34   andino-control-plane   <none>           <none>
+
+NAME                       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/ms-confiabilidad   ClusterIP   10.96.238.188   <none>        80/TCP    17m   app=ms-confiabilidad
+
+NAME                                                   REFERENCE                     TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/ms-confiabilidad   Deployment/ms-confiabilidad   cpu: 5%/70%   3         6         3          17m
+
+NAME                                          MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/ms-confiabilidad   2               N/A               1                     17m
+
+$ kubectl -n mercadoandino rollout restart deploy/ms-confiabilidad
+deployment.apps/ms-confiabilidad restarted
+$ kubectl -n mercadoandino rollout status deploy/ms-confiabilidad
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+deployment "ms-confiabilidad" successfully rolled out
+
+$ kubectl -n mercadoandino rollout history deploy/ms-confiabilidad
+deployment.apps/ms-confiabilidad 
+REVISION  CHANGE-CAUSE
+2         <none>
+3         <none>
+4         <none>
+
+$ kubectl -n mercadoandino rollout undo deploy/ms-confiabilidad
+Warning: resource deployments/ms-confiabilidad was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/ms-confiabilidad rolled back
+$ kubectl -n mercadoandino rollout status deploy/ms-confiabilidad
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-confiabilidad" rollout to finish: 1 old replicas are pending termination...
+deployment "ms-confiabilidad" successfully rolled out
+
+$ kubectl -n mercadoandino get pods -l app=ms-confiabilidad
+NAME                                READY   STATUS        RESTARTS   AGE
+ms-confiabilidad-66896f5d59-49r5f   1/1     Running       0          9s
+ms-confiabilidad-66896f5d59-4qvlg   1/1     Running       0          13s
+ms-confiabilidad-66896f5d59-6zxbm   1/1     Running       0          4s
+ms-confiabilidad-675d79b79b-5h4zd   1/1     Terminating   0          27s
+ms-confiabilidad-675d79b79b-tlfkm   1/1     Terminating   0          22s
+
+Carga de fondo durante el restart y el undo (Locust, 20 operadores, 75 s):
+Recorrido                            Peticiones  Fallas  p50 ms  p95 ms  p99 ms  Exito %  p95 frente al SLO
+GET /api/v1/escenarios/{id}                 184       0       9      17      61   100.00  cumple
+POST /api/v1/disponibilidad/serie           561       0       7      33      68   100.00  cumple
+POST /api/v1/escenarios                     184       0      13      41     127   100.00  cumple
+------------------------------------------------------------------------------------------------
+Total                                       929       0       8      33      71   100.00  cumple
+
+Veredicto: p50 8 ms, p95 33 ms y p99 71 ms con 20 usuarios durante 75s (929 peticiones, 12.4 por segundo): p95 CUMPLE el SLO de 300 ms y el éxito de 100.00 % cumple el 99.5 %

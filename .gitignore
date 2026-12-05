@@ -26,3 +26,10 @@ build/
 Thumbs.db
 .idea/
 .vscode/
+
+# Parcial 3: archivos de entorno con credenciales locales (docker compose). Solo se versionan los .example
+*.env
+!*.env.example
+# Reportes generados (se publican como artefactos de la CI, no se versionan)
+reportes/
+.hypothesis/

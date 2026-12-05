@@ -33,3 +33,54 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  # ---------- A06 · ms-confiabilidad (Parcial 3) ----------
+  # Base propia del servicio. La contraseña llega desde un archivo que NO se versiona:
+  #   bash servicios/ms-confiabilidad/scripts/preparar_env.sh   (lo genera con una clave aleatoria)
+  confiabilidad-bd:
+    image: postgres:17-alpine
+    container_name: confiabilidad-bd
+    environment:
+      POSTGRES_USER: confiabilidad
+      POSTGRES_DB: confiabilidad
+    env_file:
+      - ./servicios/ms-confiabilidad/env/bd.env
+    volumes:
+      - confiabilidad-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'confiabilidad', '-d', 'confiabilidad']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ms-confiabilidad:
+    build: ./servicios/ms-confiabilidad
+    image: mercadoandino/ms-confiabilidad:1.0.0
+    container_name: ms-confiabilidad
+    ports:
+      - '8005:8005'
+    environment:
+      CONFIABILIDAD_ENTORNO: dev
+      CONFIABILIDAD_TIPO_REPOSITORIO: sql
+      CONFIABILIDAD_CONSUL_URL: http://consul:8500
+      CONFIABILIDAD_HOST_ANUNCIADO: ms-confiabilidad
+      CONFIABILIDAD_OTLP_ENDPOINT: http://otel-collector:4317
+    env_file:
+      # CONFIABILIDAD_URL_BD (trae la clave): generado por preparar_env.sh, nunca versionado
+      - ./servicios/ms-confiabilidad/env/app.env
+    # No arranca hasta que la base y Consul respondan su healthcheck (no basta con "iniciado")
+    depends_on:
+      confiabilidad-bd:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    # El mismo chequeo del HEALTHCHECK de la imagen, más seguido para el arranque local
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import urllib.request as r; r.urlopen("http://127.0.0.1:8005/health/live", timeout=2)']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  confiabilidad-datos:

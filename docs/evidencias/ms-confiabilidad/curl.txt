@@ -1,0 +1,91 @@
+
+### 401 - sin token
+$ curl -X POST http://localhost:8005/api/v1/escenarios -H Content-Type:application/json -d {"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.999}]}
+HTTP/1.1 401 Unauthorized
+www-authenticate: Bearer
+x-request-id: 98dca5056c0c4149b137e3d1548adefe
+{"detail":"Falta la cabecera Authorization: Bearer"}
+
+### 401 - token vencido
+$ curl -H Authorization: Bearer <TOKEN> http://localhost:8005/api/v1/escenarios
+HTTP/1.1 401 Unauthorized
+www-authenticate: Bearer error="invalid_token"
+x-request-id: e9b2abcecd234224925e07be4b32bedd
+{"detail":"Token invalido: ExpiredSignatureError"}
+
+### 403 - token valido pero solo con confiabilidad:leer
+$ curl -X POST http://localhost:8005/api/v1/escenarios -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.999}]}
+HTTP/1.1 403 Forbidden
+x-request-id: 338a004f9cc649d6bfb9e4fd48690694
+{"detail":"Se requiere el ambito confiabilidad:escribir"}
+
+### 201 - crear (Location + resultado calculado)
+$ curl -X POST http://localhost:8005/api/v1/escenarios -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.999}]}
+HTTP/1.1 201 Created
+location: /api/v1/escenarios/1
+x-request-id: b48a459fc7394ce8b58664ecba40813f
+{"id":1,"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-inventario","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pagos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999}],"minutos_mes":43200,"creado_por":"omar.operador","creado_en":"2026-11-28T21:43:37.131153Z","disponibilidad_total":0.995009990004999,"porcentaje":"99.5010 %","indisponibilidad_minutos_mes":215.56843178404267,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+
+### 409 - mismo nombre otra vez
+$ curl -X POST http://localhost:8005/api/v1/escenarios -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.999}]}
+HTTP/1.1 409 Conflict
+x-request-id: bf9dadcd35164eb39588f6538a73b41e
+{"detail":"Ya existe un escenario con el nombre 'cadena-compra'"}
+
+### 200 - listar (X-Total-Count)
+$ curl -H Authorization: Bearer <TOKEN> http://localhost:8005/api/v1/escenarios?limite=10
+HTTP/1.1 200 OK
+x-total-count: 1
+x-request-id: eae4a0863e6a42798f4ecf37053f0f36
+[{"id":1,"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-inventario","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pagos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999}],"minutos_mes":43200,"creado_por":"omar.operador","creado_en":"2026-11-28T21:43:37.131153Z","disponibilidad_total":0.995009990004999,"porcentaje":"99.5010 %","indisponibilidad_minutos_mes":215.56843178404267,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}]
+
+### 200 - PATCH de replicas: pagos con 2 replicas (baja la indisponibilidad)
+$ curl -X PATCH http://localhost:8005/api/v1/escenarios/1 -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"replicas":{"ms-pagos":2}}
+HTTP/1.1 200 OK
+x-request-id: ffae41fd14a24b27ae8470895cc66d2b
+{"id":1,"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-inventario","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pagos","disponibilidad":0.999,"replicas":2,"disponibilidad_efectiva":0.999999}],"minutos_mes":43200,"creado_por":"omar.operador","creado_en":"2026-11-28T21:43:37.131153Z","disponibilidad_total":0.996004999995004,"porcentaje":"99.6005 %","indisponibilidad_minutos_mes":172.5840002158261,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+
+### 200 - PATCH del SLO (cambia cumple_slo)
+$ curl -X PATCH http://localhost:8005/api/v1/escenarios/1 -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"slo":0.999}
+HTTP/1.1 200 OK
+x-request-id: 6dc65cfbf9fc41fcb1420cbd39fc8ccb
+{"id":1,"nombre":"cadena-compra","slo":0.999,"servicios":[{"nombre":"bff-web","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-catalogo","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-inventario","disponibilidad":0.999,"replicas":1,"disponibilidad_efectiva":0.999},{"nombre":"ms-pagos","disponibilidad":0.999,"replicas":2,"disponibilidad_efectiva":0.999999}],"minutos_mes":43200,"creado_por":"omar.operador","creado_en":"2026-11-28T21:43:37.131153Z","disponibilidad_total":0.996004999995004,"porcentaje":"99.6005 %","indisponibilidad_minutos_mes":172.5840002158261,"presupuesto_minutos":43.20000000000004,"cumple_slo":false}
+
+### 422 - cuerpo invalido (slo > 1)
+$ curl -X PUT http://localhost:8005/api/v1/escenarios/1 -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"nombre":"x","slo":1.5,"servicios":[{"nombre":"a","disponibilidad":0.9}]}
+HTTP/1.1 422 Unprocessable Content
+x-request-id: c4a377b83727476aa948088bc9605237
+{"detail":[{"type":"less_than_equal","loc":["body","slo"],"msg":"Input should be less than or equal to 1","input":1.5,"ctx":{"le":1.0}}]}
+
+### 200 - calculo del Parcial 1 (exige confiabilidad:leer)
+$ curl -X POST http://localhost:8005/api/v1/disponibilidad/paralelo -H Content-Type:application/json -H Authorization: Bearer <TOKEN> -d {"disponibilidad":0.999,"replicas":2}
+HTTP/1.1 200 OK
+x-request-id: 232c3fe07ae04a539208753671a9d163
+{"disponibilidad_total":0.999999,"porcentaje":"99.9999 %","indisponibilidad_minutos_mes":0.043200000001242245,"formula":"1-(1-A)^n"}
+
+### 204 - DELETE fisico
+$ curl -X DELETE -H Authorization: Bearer <TOKEN> http://localhost:8005/api/v1/escenarios/1
+HTTP/1.1 204 No Content
+x-request-id: 0c5ab1aba1ed4075a92eeaca73485521
+
+### 404 - ya no existe
+$ curl -H Authorization: Bearer <TOKEN> http://localhost:8005/api/v1/escenarios/1
+HTTP/1.1 404 Not Found
+x-request-id: f3021cd865264e89a3840b3578471be5
+{"detail":"No existe el escenario 1"}
+
+### 200 - /health/ready (toca la base)
+$ curl http://localhost:8005/health/ready
+HTTP/1.1 200 OK
+x-request-id: 4e49e094f32c4834b83909870e8bae69
+{"estado":"lista"}
+
+### /metrics (las tres metricas propias)
+$ curl http://localhost:8005/metrics | grep confiabilidad_
+confiabilidad_escenarios_guardados{otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 0.0
+confiabilidad_escenarios_calculados_total{operacion="crear",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 1.0
+confiabilidad_escenarios_calculados_total{operacion="consultar",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 1.0
+confiabilidad_escenarios_calculados_total{operacion="actualizar",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 2.0
+confiabilidad_calculo_duracion_segundos_count{operacion="crear",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 1.0
+confiabilidad_calculo_duracion_segundos_count{operacion="consultar",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 1.0
+confiabilidad_calculo_duracion_segundos_count{operacion="actualizar",otel_scope_name="mercadoandino.confiabilidad",otel_scope_schema_url="",otel_scope_version=""} 2.0

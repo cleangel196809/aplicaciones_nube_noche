@@ -1,0 +1,11 @@
+# A06 · NetworkPolicy de confiabilidad-bd: solo los pods de ms-confiabilidad llegan al 5432
+# 2026-12-05 07:46:07 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ kubectl exec ms-pedidos-55b8cdc5ff-qbb9x -- python (socket a confiabilidad-bd:5432)   # un pod que NO es ms-confiabilidad
+NO conectó a confiabilidad-bd:5432: TimeoutError
+command terminated with exit code 1
+(salida 1)
+$ kubectl exec ms-confiabilidad-66896f5d59-49r5f -- python (socket a confiabilidad-bd:5432)   # un pod de ms-confiabilidad
+conectó a confiabilidad-bd:5432
+(salida 0)
+

@@ -1,0 +1,42 @@
+# A06 · docker compose con depends_on por salud · 2026-12-05 07:47:11 -0500
+
+$ bash servicios/ms-confiabilidad/scripts/preparar_env.sh
+env/bd.env y env/app.env ya existen: no se tocan
+
+$ docker compose up -d ms-confiabilidad   # arrastra a confiabilidad-bd y consul por depends_on
+ Container confiabilidad-bd Creating 
+ Container confiabilidad-bd Created 
+ Container consul Created 
+ Container ms-confiabilidad Creating 
+ Container ms-confiabilidad Created 
+ Container confiabilidad-bd Starting 
+ Container consul Starting 
+ Container confiabilidad-bd Started 
+ Container confiabilidad-bd Waiting 
+ Container consul Started 
+ Container consul Waiting 
+ Container confiabilidad-bd Healthy 
+ Container consul Healthy 
+ Container ms-confiabilidad Starting 
+ Container ms-confiabilidad Started 
+
+$ docker compose ps ms-confiabilidad confiabilidad-bd consul
+time="2026-12-05T07:47:25-05:00" level=warning msg="docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+SERVICE            IMAGE                                  STATUS
+confiabilidad-bd   postgres:17-alpine                     Up 13 seconds (healthy)
+consul             hashicorp/consul:1.21                  Up 13 seconds (healthy)
+ms-confiabilidad   mercadoandino/ms-confiabilidad:1.0.0   Up 7 seconds (healthy)
+
+$ curl -s localhost:8005/health/ready
+{"estado":"lista"}
+
+$ docker inspect -f "{{.Config.User}} {{json .Config.Healthcheck.Test}}" ms-confiabilidad
+10001 ["CMD","python","-c","import urllib.request as r; r.urlopen(\"http://127.0.0.1:8005/health/live\", timeout=2)"]
+
+$ docker compose down   # el volumen confiabilidad-datos se conserva
+ Container confiabilidad-bd Stopped 
+ Container confiabilidad-bd Removing 
+ Container consul Removed 
+ Container confiabilidad-bd Removed 
+ Network aplicaciones_nube_noche_default Removing 
+ Network aplicaciones_nube_noche_default Removed 

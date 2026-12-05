@@ -1,20 +1,75 @@
 [project]
 name = "ms-confiabilidad"
-version = "0.1.0"
+version = "3.0.0"
+description = "MercadoAndino v3 - escenarios de disponibilidad (A06)"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.162.2",
     "pydantic-settings>=2.16.2",
     "uvicorn>=0.54.0",
+    # Parcial 2: persistencia (semana 2)
+    "sqlmodel>=0.0.22",
+    # Parcial 3: PostgreSQL propio del servicio, compartido por las 3 réplicas (psycopg 3 trae libpq)
+    "psycopg[binary]>=3.2",
+    # Parcial 2: seguridad (semana 7). httpx también lo usa el registro en Consul
+    "pyjwt[crypto]>=2.10",
+    "httpx>=0.28.1",
+    # Parcial 2: observabilidad (semana 6)
+    "structlog>=24.4",
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.28",
+    "opentelemetry-exporter-prometheus>=0.49b0",
+    "prometheus-client>=0.21",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "pytest>=9.2.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    # Parcial 3 (semana 9): orden aleatorio para demostrar que las pruebas son deterministas
+    "pytest-randomly>=3.16",
+    # Contrato: Schemathesis arma peticiones desde el openapi.json; Hypothesis prueba propiedades
+    "schemathesis>=4.0",
+    "hypothesis>=6.100",
+    # Bonificación: PostgreSQL real en un contenedor desechable
+    "testcontainers[postgres]>=4.8",
+    # Calidad estática (las cuatro puertas de la tubería)
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "bandit>=1.8",
+    "pip-audit>=2.7",
 ]
-
+# Locust va aparte: no entra a la imagen ni a las pruebas. Se usa con: uv run --group carga locust ...
+carga = ["locust>=2.32"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "postgres_real: usa PostgreSQL real con Testcontainers (se salta si no hay Docker)",
+]
+
+[tool.coverage.run]
+# Cobertura de RAMAS, no solo de líneas (lo exige la rúbrica)
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Reglas: errores (E, F), imports ordenados (I), sintaxis moderna (UP) y errores comunes (B)
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.13"
+# Algunas librerías (testcontainers, schemathesis) no publican tipos completos: no se revisan por dentro
+ignore_missing_imports = true
+warn_unused_ignores = true

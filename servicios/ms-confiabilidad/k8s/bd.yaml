@@ -1,0 +1,76 @@
+# Base de datos PROPIA de ms-confiabilidad (base de datos por servicio, ADR-0013).
+# Las 3 réplicas del servicio no guardan nada en su disco: todas leen y escriben aquí.
+# StatefulSet (y no Deployment) porque la base necesita identidad estable y su propio volumen.
+apiVersion: v1
+kind: Service
+metadata:
+  name: confiabilidad-bd
+  labels: {app: confiabilidad-bd}
+spec:
+  type: ClusterIP
+  selector: {app: confiabilidad-bd}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: confiabilidad-bd
+  labels: {app: confiabilidad-bd}
+spec:
+  serviceName: confiabilidad-bd
+  replicas: 1
+  selector: {matchLabels: {app: confiabilidad-bd}}
+  template:
+    metadata:
+      labels: {app: confiabilidad-bd}
+    spec:
+      automountServiceAccountToken: false
+      # La imagen alpine de PostgreSQL corre como el usuario postgres (uid 70), nunca root
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports: [{name: postgres, containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: confiabilidad}
+            - {name: POSTGRES_DB, value: confiabilidad}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: confiabilidad-bd-secret, key: POSTGRES_PASSWORD}}
+            # Subcarpeta: el volumen trae "lost+found" en la raíz y initdb exige carpeta vacía
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "confiabilidad", "-d", "confiabilidad", "-h", "127.0.0.1"]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec: {command: ["pg_isready", "-U", "confiabilidad", "-d", "confiabilidad", "-h", "127.0.0.1"]}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: datos, mountPath: /var/lib/postgresql/data}
+            - {name: run, mountPath: /var/run/postgresql}
+      volumes:
+        - name: run
+          emptyDir: {}
+  # El volumen sobrevive a que el pod de la base muera o se reprograme
+  volumeClaimTemplates:
+    - metadata:
+        name: datos
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests: {storage: 1Gi}

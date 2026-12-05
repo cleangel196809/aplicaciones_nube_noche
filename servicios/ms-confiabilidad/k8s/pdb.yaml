@@ -1,0 +1,11 @@
+# Presupuesto de interrupción: en un mantenimiento voluntario (drain de un nodo) Kubernetes
+# nunca deja menos de 2 réplicas listas. No impide `kubectl delete pod` (caos), solo los desalojos.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ms-confiabilidad
+  labels: {app: ms-confiabilidad}
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: ms-confiabilidad}

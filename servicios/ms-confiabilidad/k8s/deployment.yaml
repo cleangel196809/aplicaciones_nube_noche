@@ -1,0 +1,73 @@
+# ms-confiabilidad: 3 réplicas SIN estado propio (todo vive en confiabilidad-bd).
+# Por eso cualquier pod puede morir, moverse o reemplazarse en una actualización sin perder nada.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-confiabilidad
+  labels: {app: ms-confiabilidad}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5 # versiones guardadas para `kubectl rollout undo`
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # nunca menos de 3 réplicas listas durante la actualización
+      maxSurge: 1 # se crea una nueva, queda lista, y recién ahí se apaga una vieja
+  selector:
+    matchLabels: {app: ms-confiabilidad}
+  template:
+    metadata:
+      labels: {app: ms-confiabilidad}
+    spec:
+      automountServiceAccountToken: false # el servicio no habla con la API de Kubernetes
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # 5 s del preStop + hasta ~10 s para que uvicorn termine lo que atiende: 30 s sobra
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: mercadoandino/ms-confiabilidad:1.0.0 # versión fija, nunca latest
+          imagePullPolicy: IfNotPresent # en kind la imagen se carga con `kind load`, no se descarga
+          ports:
+            - {name: http, containerPort: 8005}
+          envFrom:
+            - configMapRef: {name: ms-confiabilidad-config}
+            - secretRef: {name: ms-confiabilidad-secret}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # el código no puede modificarse en ejecución
+            capabilities: {drop: ["ALL"]}
+          # Arranque: hasta 30 × 2 s = 60 s para levantar. Mientras tanto las otras sondas esperan
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # Vida: SOLO el proceso (no toca la base). Si la base cae NO hay que reiniciar el pod
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Listo: consulta la base (a través del circuito). Con la base caída responde 503 y el
+          # pod sale del Service (NotReady) sin reiniciarse. timeout 3 s > 2 s de connect_timeout
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Al apagar, espera 5 s ANTES del SIGTERM: da tiempo a que el Service y Traefik
+            # dejen de mandarle tráfico. Así la actualización progresiva no corta peticiones (cero 5xx)
+            preStop:
+              sleep: {seconds: 5}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

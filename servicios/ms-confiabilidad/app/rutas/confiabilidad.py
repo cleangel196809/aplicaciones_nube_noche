@@ -1,15 +1,18 @@
 """Rutas de confiabilidad: solo traducen HTTP <-> servicio. Sin lógica."""
+
 # Importa Annotated para adjuntar metadatos de validación a parámetros de tipo
 from typing import Annotated
 
 # Importa APIRouter para declarar grupos de rutas y Query para validar parámetros GET en URL
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-# Importa la dependencia que inyecta la instancia del servicio de confiabilidad
-from app.dependencias import ServicioDep
+# Importa la dependencia que inyecta el servicio de cálculos y la que exige el ámbito de lectura
+from app.dependencias import AMBITO_LEER, ServicioDep, requiere_ambito
 
 # Importa todos los esquemas Pydantic de entrada (DTOs de petición) y salida (DTOs de respuesta)
 from app.esquemas import (
+    RESPUESTA_422,
+    RESPUESTAS_SEGURIDAD,
     ColaLargaEntrada,
     ColaLargaSalida,
     CompuestaEntrada,
@@ -24,8 +27,15 @@ from app.esquemas import (
     SerieEntrada,
 )
 
-# Inicializa el enrutador aplicando el prefijo de versión '/api/v1' y la etiqueta OpenAPI 'confiabilidad'
-router = APIRouter(prefix="/api/v1", tags=["confiabilidad"])
+# Inicializa el enrutador aplicando el prefijo de versión '/api/v1' y la etiqueta OpenAPI 'confiabilidad'.
+# Parcial 2: dependencies=[...] hace que TODAS las rutas de cálculo exijan el ámbito confiabilidad:leer
+# (sin token 401, con token sin ámbito 403). Se declara una vez aquí en vez de repetirlo en cada ruta.
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["confiabilidad"],
+    dependencies=[Depends(requiere_ambito(AMBITO_LEER))],
+    responses={**RESPUESTAS_SEGURIDAD, **RESPUESTA_422},
+)
 
 
 # Endpoint POST para calcular la disponibilidad total de componentes en serie
@@ -45,8 +55,10 @@ def disponibilidad_paralelo(entrada: ParaleloEntrada, servicio: ServicioDep) -> 
 @router.get("/disponibilidad/mttr", response_model=MttrSalida)
 def disponibilidad_mttr(
     servicio: ServicioDep,
-    mtbf_horas: Annotated[float, Query(gt=0)],
-    mttr_horas: Annotated[float, Query(ge=0)],
+    # Parcial 3: topes y allow_inf_nan=False. Sin ellos "?mttr_horas=nan" pasaba la validación
+    # y el JSON de respuesta no se podía armar (500). Ahora es un 422 claro.
+    mtbf_horas: Annotated[float, Query(gt=0, le=1_000_000_000, allow_inf_nan=False)],
+    mttr_horas: Annotated[float, Query(ge=0, le=1_000_000_000, allow_inf_nan=False)],
 ) -> dict:
     return servicio.por_mttr(mtbf_horas, mttr_horas)
 
