@@ -9,6 +9,90 @@
 
 > Este repositorio reemplaza al README anterior del repositorio. Aquí vive **todo** el parcial: el enunciado, los contratos de las APIs, la rúbrica, la ruleta de asignación y, cuando ustedes entreguen, el código.
 
+## Proyecto final (Parcial 3) · de cero a clúster con tres comandos
+
+Probado el 5 de diciembre de 2026 en Windows 11 con Git Bash; en Linux y macOS los comandos son
+los mismos. Si algo de esta sección no funciona tal cual, es un error de la documentación.
+
+**1. Requisitos** (versiones con las que se probó)
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| Docker Desktop o Docker Engine | 29.10 | construir las imágenes y correr el nodo de kind |
+| kind | v0.33.0 | el clúster local con Kubernetes 1.36 (`kindest/node:v1.36.4`) |
+| kubectl | 1.36 | hablar con el clúster |
+| GNU Make y bash | Make 4.4 · en Windows, **Git Bash** (PowerShell no entiende las recetas) | el `Makefile` |
+| uv | 0.13.7 (opcional) | correr las pruebas fuera de un contenedor |
+
+**2. Levantar todo**
+
+```bash
+git clone https://github.com/cleangel196809/aplicaciones_nube_noche.git
+cd aplicaciones_nube_noche
+make cluster      # crea el clúster kind "andino"; el perímetro queda en http://127.0.0.1:8080   (32 s)
+make desplegar    # construye las 7 imágenes, las carga en kind, genera los secretos y despliega todo   (82 s)
+make e2e          # las 12 verificaciones de integración; debe terminar en «Aprobadas: 12/12»   (3 min)
+```
+
+Los tiempos son los del ensayo desde cero del 5 de diciembre ([ensayo.txt](docs/evidencias/p3/ensayo.txt)),
+con las imágenes base ya descargadas; la primera vez `make desplegar` tarda más porque las baja.
+
+No hay que crear ningún `.env` ni escribir contraseñas: `make desplegar` genera cada secreto en el
+clúster en ese momento ([ADR-0009](docs/adr/0009-secretos-generados-al-desplegar.md)).
+
+**3. Probarlo a mano**
+
+```bash
+curl -s "http://127.0.0.1:8080/bff/v1/catalogo?categoria=bebidas"     # público
+TOKEN=$(bash scripts/token.sh cliente)    # token de ana.cliente; la clave se lee del Secret, no de un archivo
+curl -s -X POST http://127.0.0.1:8080/bff/v1/compras \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Idempotency-Key: prueba-1" \
+  -d '{"sku":"CAF-001","unidades":1,"medio_pago":"tarjeta"}'          # 201 con "estado":"CONFIRMADO"
+make estado       # Deployments, pods, Services, HPA y PDB del namespace mercadoandino
+```
+
+**4. Medir y limpiar**
+
+```bash
+make probar       # pruebas con cobertura de ramas (Windows con Smart App Control: make probar-contenedor)
+make carga        # Locust, 200 usuarios por 3 minutos: p50, p95 y p99 frente al SLO en reportes/carga_resumen.txt
+make caos         # tres experimentos (5 min) con hipótesis, inyección, observación y conclusión en reportes/caos.md
+make limpiar      # borra el clúster
+```
+
+En el ensayo: 18 323 peticiones, 0 fallas, p50 11 ms, p95 40 ms y p99 120 ms frente al SLO de
+300 ms ([carga.txt](docs/evidencias/p3/carga.txt)), y los tres experimentos de caos confirmaron su
+hipótesis ([caos.md](docs/evidencias/p3/caos.md)).
+
+**Qué se despliega.** Si `servicios/<svc>/k8s/kustomization.yaml` existe, `make desplegar` usa el
+servicio real; si no, su simulador, que cumple el mismo contrato
+([ADR-0004](docs/adr/0004-simuladores-para-lo-que-falta.md)). Hoy: ms-confiabilidad es real (A06, con
+su PostgreSQL); ms-catalogo, ms-inventario, ms-pedidos, ms-pagos, bff-web y Keycloak son simuladores
+de `tests/simuladores/sistema`. Alrededor: Traefik (perímetro), OpenTelemetry Collector y Tempo
+(trazas) y metrics-server (HPA). Todo en el namespace `mercadoandino`, con Pod Security `restricted`.
+
+**Si algo falla**
+
+| Síntoma | Causa y arreglo |
+|---|---|
+| `make: command not found` o errores raros de sintaxis | Se está usando PowerShell: abrir Git Bash |
+| `make cluster` no puede publicar el puerto 8080 | Otro programa usa el 8080: cerrarlo, o cambiar `hostPort` en `k8s/kind.yaml` |
+| Pods en `Pending` | Docker tiene poca memoria asignada: subirla en Docker Desktop → Settings → Resources |
+| La verificación 3 falla (imagen) | Se construyó con otra receta: `make desplegar` reconstruye y vuelve a cargar todo |
+| `scripts/token.sh` responde 401 | El clúster se recreó y el token es viejo: pedir uno nuevo (duran 5 minutos) |
+
+**Documentos del Parcial 3**
+
+| Documento | Qué tiene |
+|---|---|
+| [`docs/TUBERIA.md`](docs/TUBERIA.md) | La tubería de CI: diagrama de etapas y criterio de parada de cada una (A10) |
+| [`docs/adr/`](docs/adr/README.md) | Las ADR numeradas del grupo, con su índice |
+| [`docs/PRODUCCION.md`](docs/PRODUCCION.md) | Lista de verificación de producción con evidencia por casilla y deuda técnica |
+| [`docs/arquitectura/c4-despliegue-y-amenazas.md`](docs/arquitectura/c4-despliegue-y-amenazas.md) | C4 (contexto, contenedores y despliegue en Kubernetes) y modelo de amenazas |
+| [`docs/DISPONIBILIDAD.md`](docs/DISPONIBILIDAD.md) | Disponibilidad calculada y medida (A06) |
+| [`tests/README.md`](tests/README.md) | Las pruebas transversales, el contrato y su matriz de trazabilidad (A10) |
+| [`servicios/ms-confiabilidad/README.md`](servicios/ms-confiabilidad/README.md) | ms-confiabilidad: imagen, manifiestos, pruebas, carga y caos (A06) |
+
 ## Qué se construye
 
 La plataforma **MercadoAndino**, el caso guía del curso, como un conjunto de microservicios FastAPI que se descubren por Consul, se balancean del lado del cliente y se despliegan con Docker Compose:

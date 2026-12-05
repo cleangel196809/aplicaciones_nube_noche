@@ -1,0 +1,18 @@
+# Todo lo de ms-confiabilidad en Kubernetes. Se aplica con:
+#   kubectl apply -k servicios/ms-confiabilidad/k8s
+# (antes: bash servicios/ms-confiabilidad/scripts/crear_secretos.sh, que genera las credenciales)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mercadoandino
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: mercadoandino
+    includeSelectors: false
+resources:
+  - configmap.yaml
+  - bd.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml

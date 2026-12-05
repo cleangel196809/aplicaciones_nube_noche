@@ -1,0 +1,56 @@
+# A06 · cambio en vivo: réplicas de ms-confiabilidad y recálculo con su propio servicio
+# 2026-12-05 07:46:33 -0500 · contexto kind-andino
+# Cada curl lleva -H "Authorization: Bearer $TOKEN" (token de operador de scripts/token.sh, que no se imprime) y -H "Content-Type: application/json".
+
+$ kubectl -n mercadoandino get hpa ms-confiabilidad
+NAME               REFERENCE                     TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+ms-confiabilidad   Deployment/ms-confiabilidad   cpu: 27%/70%   3         6         3          18m
+
+$ curl -X POST http://127.0.0.1:8080/api/v1/disponibilidad/paralelo -d '{"disponibilidad":0.974638,"replicas":3}'
+{"disponibilidad_total":0.999983686374262,"porcentaje":"99.9984 %","indisponibilidad_minutos_mes":0.7047486318795038,"formula":"1-(1-A)^n"}
+
+$ kubectl -n mercadoandino patch hpa ms-confiabilidad --type merge -p '{"spec":{"minReplicas":4}}'
+horizontalpodautoscaler.autoscaling/ms-confiabilidad patched
+(4 réplicas listas 14 s después del patch)
+
+$ kubectl -n mercadoandino get hpa ms-confiabilidad; kubectl -n mercadoandino get deploy ms-confiabilidad
+NAME               REFERENCE                     TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+ms-confiabilidad   Deployment/ms-confiabilidad   cpu: <unknown>/70%   4         6         3          19m
+NAME               READY   UP-TO-DATE   AVAILABLE   AGE
+ms-confiabilidad   4/4     4            4           19m
+
+$ curl -X POST http://127.0.0.1:8080/api/v1/disponibilidad/paralelo -d '{"disponibilidad":0.974638,"replicas":4}'
+{"disponibilidad_total":0.999999586253824,"porcentaje":"100.0000 %","indisponibilidad_minutos_mes":0.017873834802628608,"formula":"1-(1-A)^n"}
+
+# El mismo cambio en un escenario guardado: una réplica, y luego PATCH de replicas
+$ curl -X POST http://127.0.0.1:8080/api/v1/escenarios -d '{"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":1}]}'
+{"id":1384,"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":1,"disponibilidad_efectiva":0.974638}],"minutos_mes":43200,"creado_por":"2487f18d-7fec-5b44-b6ce-a083dfaac7eb","creado_en":"2026-12-05T12:46:47.829066Z","disponibilidad_total":0.974638,"porcentaje":"97.4638 %","indisponibilidad_minutos_mes":1095.6383999999998,"presupuesto_minutos":216.0000000000002,"cumple_slo":false}
+$ curl -X PATCH http://127.0.0.1:8080/api/v1/escenarios/1384 -d '{"replicas":{"ms-confiabilidad":2}}'
+{"id":1384,"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":2,"disponibilidad_efectiva":0.999356768956}],"minutos_mes":43200,"creado_por":"2487f18d-7fec-5b44-b6ce-a083dfaac7eb","creado_en":"2026-12-05T12:46:47.829066Z","disponibilidad_total":0.999356768956,"porcentaje":"99.9357 %","indisponibilidad_minutos_mes":27.787581100799663,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+$ curl -X PATCH http://127.0.0.1:8080/api/v1/escenarios/1384 -d '{"replicas":{"ms-confiabilidad":3}}'
+{"id":1384,"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":3,"disponibilidad_efectiva":0.999983686374262}],"minutos_mes":43200,"creado_por":"2487f18d-7fec-5b44-b6ce-a083dfaac7eb","creado_en":"2026-12-05T12:46:47.829066Z","disponibilidad_total":0.999983686374262,"porcentaje":"99.9984 %","indisponibilidad_minutos_mes":0.7047486318795038,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+$ curl -X PATCH http://127.0.0.1:8080/api/v1/escenarios/1384 -d '{"replicas":{"ms-confiabilidad":4}}'
+{"id":1384,"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":4,"disponibilidad_efectiva":0.999999586253824}],"minutos_mes":43200,"creado_por":"2487f18d-7fec-5b44-b6ce-a083dfaac7eb","creado_en":"2026-12-05T12:46:47.829066Z","disponibilidad_total":0.999999586253824,"porcentaje":"100.0000 %","indisponibilidad_minutos_mes":0.017873834802628608,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+
+$ kubectl -n mercadoandino patch hpa ms-confiabilidad --type merge -p '{"spec":{"minReplicas":3}}'   # se deja como estaba
+horizontalpodautoscaler.autoscaling/ms-confiabilidad patched
+NAME               REFERENCE                     TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+ms-confiabilidad   Deployment/ms-confiabilidad   cpu: <unknown>/70%   3         6         3          19m
+
+# Persistencia (F2): se borra el pod de la base y el escenario 1384 sigue ahí (volumen del StatefulSet)
+$ kubectl -n mercadoandino get pvc
+NAME                       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+datos-confiabilidad-bd-0   Bound    pvc-904c6932-0d7e-4e9c-b87d-cd0bd7a85386   1Gi        RWO            standard       <unset>                 19m
+$ kubectl -n mercadoandino delete pod confiabilidad-bd-0
+pod "confiabilidad-bd-0" deleted from mercadoandino namespace
+pod/confiabilidad-bd-0 condition met
+(base lista de nuevo 1 s después del borrado)
+(el escenario se lee otra vez 3 s después del borrado)
+$ curl http://127.0.0.1:8080/api/v1/escenarios/1384
+{"id":1384,"nombre":"vivo-1796474807","slo":0.995,"servicios":[{"nombre":"ms-confiabilidad","disponibilidad":0.974638,"replicas":4,"disponibilidad_efectiva":0.999999586253824}],"minutos_mes":43200,"creado_por":"2487f18d-7fec-5b44-b6ce-a083dfaac7eb","creado_en":"2026-12-05T12:46:47.829066Z","disponibilidad_total":0.999999586253824,"porcentaje":"100.0000 %","indisponibilidad_minutos_mes":0.017873834802628608,"presupuesto_minutos":216.0000000000002,"cumple_slo":true}
+$ kubectl -n mercadoandino get pods -l app=ms-confiabilidad   # RESTARTS en 0: la liveness no mira la base
+NAME                                READY   STATUS    RESTARTS   AGE
+ms-confiabilidad-66896f5d59-49r5f   1/1     Running   0          93s
+ms-confiabilidad-66896f5d59-4qvlg   1/1     Running   0          97s
+ms-confiabilidad-66896f5d59-6zxbm   1/1     Running   0          88s
+ms-confiabilidad-66896f5d59-zbjq8   1/1     Running   0          13s

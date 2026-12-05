@@ -1,0 +1,102 @@
+MercadoAndino · verificaciones de integración en Kubernetes (2026-12-05 07:28:41)
+Contexto: kind-andino · namespace mercadoandino · perímetro http://127.0.0.1:8080
+
+[1] Clúster y arranque
+    todos los Deployment Available; el perímetro responde GET /bff/v1/catalogo → 200
+  ✔ APROBADA
+
+[2] Tres réplicas listas
+    bff-web 3/3
+    ms-catalogo 3/3
+    ms-inventario 3/3
+    ms-pedidos 3/3
+    ms-pagos 3/3
+    ms-confiabilidad 3/3 (HPA 3-6)
+  ✔ APROBADA
+
+[3] Imágenes < 250 MB y uid 10001
+    mercadoandino/bff-web:1.0.0  182 MB  uid=10001
+    mercadoandino/ms-catalogo:1.0.0  182 MB  uid=10001
+    mercadoandino/ms-inventario:1.0.0  182 MB  uid=10001
+    mercadoandino/ms-pedidos:1.0.0  182 MB  uid=10001
+    mercadoandino/ms-pagos:1.0.0  182 MB  uid=10001
+    mercadoandino/ms-confiabilidad:1.0.0  215 MB  uid=10001
+  ✔ APROBADA
+
+[4] DNS interno
+    desde ms-pedidos: ms-inventario → 10.96.207.187 (ClusterIP del Service: 10.96.207.187)
+  ✔ APROBADA
+
+[5] Compra por el perímetro
+    POST /bff/v1/compras → 201 0.107333  {"pedido_id":"d0388c13-bdaf-4433-b0b2-8b8642ebf442","total":"38500.00","estado":"CONFIRMADO","mensaje":"Compra confirmada"}
+  ✔ APROBADA
+
+[6] Sin token y ámbito insuficiente
+    sin token → 401  Www-Authenticate: Bearer realm="mercadoandino"
+    token de pablo.sinambito → 403  {"detail":"Se requiere el ambito pedidos:crear"}
+  ✔ APROBADA
+
+[7] Actualización progresiva con carga
+    set image → mercadoandino/ms-confiabilidad:1.0.1; rollout status: exitoso
+    respuestas durante la actualización: 536 (2xx=536, 5xx=0, sin conexión=0)
+  ✔ APROBADA
+
+[8] Reversión
+    rollout undo → imagen mercadoandino/ms-confiabilidad:1.0.0; respuestas: 528 (2xx=528, 5xx=0, sin conexión=0)
+  ✔ APROBADA
+
+[9] Caída de una réplica con carga
+    borrado bff-web-d459f6c84-g56xh con carga; respuestas: 531 (2xx=531, 5xx=0, sin conexión=0)
+    bff-web vuelve a 3/3 listas con un pod nuevo: bff-web-d459f6c84-k454f bff-web-d459f6c84-rq4cq bff-web-d459f6c84-zw62v 
+  ✔ APROBADA
+
+[10] Caída de una dependencia
+    pedido 1 → 503 en 0.045884s  {"detail":"ms-inventario no disponible"}
+    pedido 2 → 503 en 0.017472s  {"detail":"ms-inventario no disponible"}
+    pedido 11 → 503 en 0.009041s  {"detail":"ms-inventario no disponible","circuito":"abierto"}
+    pedido 12 → 503 en 0.008760s  {"detail":"ms-inventario no disponible","circuito":"abierto"}
+    la respuesta más lenta tardó 0.045884s
+    ms-pedidos-55b8cdc5ff-h6kjx: "ms-inventario":"open"
+    ms-pedidos-55b8cdc5ff-qbb9x: "ms-inventario":"open"
+    ms-pedidos-55b8cdc5ff-xr6t9: "ms-inventario":"open"
+    inventario de vuelta: la compra responde 201 tras 4 s
+  ✔ APROBADA
+
+[11] Readiness sin reinicios
+    base apagada: ms-confiabilidad con 0 pods listos tras 12 s
+      ms-confiabilidad-66896f5d59-25rwc   0/1   Running   0     69s
+      ms-confiabilidad-66896f5d59-78j4g   0/1   Running   0     56s
+      ms-confiabilidad-66896f5d59-p4jq8   0/1   Running   0     63s
+    RESTARTS antes=0 después=0 (20 s más con la base caída)
+    base de vuelta: ms-confiabilidad 3/3 listas en 16 s
+  ✔ APROBADA
+
+[12] Traza y SLO
+    traza 89c0c4023fd80e7790f31e8c865843fd en Tempo: bff-web keycloak ms-catalogo ms-inventario ms-pagos ms-pedidos
+    >> Locust: 50 usuarios durante 30s contra http://andino-control-plane:30080 (solo Comprador)
+    Recorrido                            Peticiones  Fallas  p50 ms  p95 ms  p99 ms  Exito %  p95 frente al SLO
+    GET /bff/v1/catalogo                        287       0      10      39      99   100.00  cumple
+    GET /bff/v1/fichas/{sku}                    288       0       8      39     120   100.00  cumple
+    POST /bff/v1/compras                        170       0      19      70     120   100.00  cumple
+    ------------------------------------------------------------------------------------------------
+    Total                                       745       0      10      53      99   100.00  cumple
+    
+    Veredicto: p50 10 ms, p95 53 ms y p99 99 ms con 50 usuarios durante 30s (745 peticiones, 25.1 por segundo): p95 CUMPLE el SLO de 300 ms y el éxito de 100.00 % cumple el 99.5 %
+  ✔ APROBADA
+
+Resumen
+  ✔ 1. Clúster y arranque
+  ✔ 2. Tres réplicas listas
+  ✔ 3. Imágenes < 250 MB y uid 10001
+  ✔ 4. DNS interno
+  ✔ 5. Compra por el perímetro
+  ✔ 6. Sin token y ámbito insuficiente
+  ✔ 7. Actualización progresiva con carga
+  ✔ 8. Reversión
+  ✔ 9. Caída de una réplica con carga
+  ✔ 10. Caída de una dependencia
+  ✔ 11. Readiness sin reinicios
+  ✔ 12. Traza y SLO
+Aprobadas: 12/12 → 15.00 de 15 puntos
+>>> «bash scripts/e2e-k8s.sh» tardó 180 s (salida 0)
+

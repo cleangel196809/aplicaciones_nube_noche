@@ -1,0 +1,86 @@
+# Puertas de calidad (lo mismo que la etapa «calidad» de la tubería), en un contenedor Linux con uv 0.13.7
+# 2026-12-05 07:40:00 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+=================== servicios/ms-confiabilidad ===================
+$ uv run ruff check .
+All checks passed!
+$ uv run ruff format --check .
+43 files already formatted
+$ uv run mypy app
+Success: no issues found in 25 source files
+$ uv run bandit -q -r app
+(bandit: sin hallazgos)
+$ uv run pip-audit
+No known vulnerabilities found
+$ uv run pytest -q -p no:randomly --cov=app --cov-branch --cov-fail-under=80
+...............................uuuuuuuuuuuuuuuuu........................ [ 43%]
+........................................................................ [ 87%]
+....................                                                     [100%]
+=============================== warnings summary ===============================
+../../../venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_persistencia.py::test_la_fabrica_elige_el_repositorio_por_configuracion
+  /venv/lib/python3.13/site-packages/sqlalchemy/event/registry.py:253: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x724c48763b50>
+    self.fn_key = id(fn)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_persistencia.py::test_la_fabrica_elige_el_repositorio_por_configuracion
+  /venv/lib/python3.13/site-packages/sqlalchemy/event/registry.py:253: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x724c4a38bd30>
+    self.fn_key = id(fn)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_persistencia.py::test_los_datos_sobreviven_al_reinicio
+  /usr/local/lib/python3.13/typing.py:2555: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x724c48763e20>
+    def get_origin(tp):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_propiedades.py::test_mas_replicas_nunca_bajan_la_disponibilidad
+  /venv/lib/python3.13/site-packages/hypothesis/utils/dynamicvariables.py:24: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x724c4a373970>
+    @property
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_propiedades.py::test_mas_replicas_nunca_bajan_la_disponibilidad
+  /venv/lib/python3.13/site-packages/hypothesis/utils/dynamicvariables.py:24: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x724c4a3f4400>
+    @property
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.18-final-0 _______________
+
+Name                             Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------------------
+app/config.py                       48      3      6      2    91%   104, 124, 132
+app/dependencias.py                 43      1      6      1    96%   62
+app/descubrimiento.py               27      2      2      0    93%   57-58
+app/main.py                         91      5     10      3    92%   89, 94-95, 174-175
+app/observabilidad.py               41      2      8      1    94%   93-95
+app/repositorios/sql.py            129      3     18      1    97%   63->74, 202-204
+app/resiliencia.py                 111      3     16      1    97%   114, 201, 204
+app/seguridad.py                    17      1      0      0    94%   27
+app/servicios/confiabilidad.py      67      8     22      8    82%   26, 32, 51, 77, 92, 115, 122, 126
+----------------------------------------------------------------------------
+TOTAL                              976     28    116     17    96%
+
+16 files skipped due to complete coverage.
+Required test coverage of 80% reached. Total coverage: 95.88%
+147 passed, 6 warnings, 17 subtests passed in 38.00s
+$ uv run pytest -q -p randomly
+..........................................uuuuuuuuuuuuuuuuu............. [ 43%]
+........................................................................ [ 87%]
+....................                                                     [100%]
+=============================== warnings summary ===============================
+../../../venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+147 passed, 1 warning, 17 subtests passed in 26.00s
+(salida 0)

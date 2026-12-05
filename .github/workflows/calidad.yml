@@ -1,0 +1,321 @@
+name: calidad
+
+# La tubería que decide si MercadoAndino se despliega (A10 · Parcial 3). Detalle de cada etapa y de
+# su criterio de parada en docs/TUBERIA.md.
+#
+#   descubrir (¿real o simulado?) ─┬─ calidad ─┐
+#   reglas ────────────────────────┼───────────┼─► imagenes (6 servicios + keycloak-sim) ─► kind
+#   contrato ──────────────────────┴───────────┘          (12 verificaciones, carga y caos)
+#
+# En cada push corren las etapas rápidas (≈ 3 min). El clúster kind (≈ 11 min) corre en los Pull
+# Request hacia main, en main, cada noche y a mano: es lento y depende de más piezas (ADR-0011).
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 7 * * *" # 2:00 a. m. en Bogotá
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# bash con -eo pipefail en TODOS los pasos. Sin esto Actions usa `bash -e` a secas y
+# `make e2e | tee` saldría en verde aunque fallara una verificación (manda la salida de tee).
+defaults:
+  run:
+    shell: bash
+
+# Un push nuevo a la misma rama cancela la corrida vieja: nadie mira resultados de código viejo
+concurrency:
+  group: calidad-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.7"
+  TRIVY_VERSION: "v0.77.0"
+  KIND_VERSION: "v0.33.0"
+
+jobs:
+  # ─────────────── Etapa 0 · reglas del repositorio (segundos) ───────────────
+  reglas:
+    name: Reglas · estructura, secretos y nunca latest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Los dos verificadores del docente: archivos obligatorios, sin .env versionado, sin credenciales
+      # escritas en el código. Un error global o de un servicio que se despliega detiene la tubería;
+      # el de un servicio que todavía no se despliega (lo reemplaza su simulador) sale como aviso.
+      - name: Verificadores del docente
+        run: bash scripts/reglas_docente.sh
+      # Falla si alguna capa app/servicios/ importa FastAPI o Starlette
+      - name: La capa de servicio no importa FastAPI
+        run: |
+          if grep -rnE '^\s*(from|import)\s+(fastapi|starlette)' servicios/*/app/servicios/ 2>/dev/null; then
+            echo "::error::Una capa de servicio importa FastAPI"; exit 1
+          fi
+      # Despliegue reproducible: ninguna imagen sin versión ni con la etiqueta móvil
+      - name: Ninguna imagen con latest o sin versión
+        run: |
+          movil="lat""est"  # partido en dos para que esta misma línea no se encuentre a sí misma
+          malas=$(grep -rnE "^\s*(-\s*)?image:\s*\S+(:${movil})?\s*$" k8s servicios/*/k8s tests/simuladores/sistema/k8s 2>/dev/null \
+                  | grep -vE 'image:\s*\S+:[A-Za-z0-9._-]+\s*$' || true)
+          malas+=$(grep -rnE "^FROM\s+\S+:${movil}\b" --include=Dockerfile . || true)
+          if [ -n "$malas" ]; then echo "$malas"; echo "::error::Imagen sin versión fija"; exit 1; fi
+          echo "OK: todas las imágenes llevan versión"
+      # Una ADR que no está en el índice no la encuentra nadie (ADR-0001)
+      - name: Cada ADR está en el índice
+        run: |
+          faltan=0
+          for f in docs/adr/[0-9][0-9][0-9][0-9]-*.md; do
+            if ! grep -qF "($(basename "$f"))" docs/adr/README.md; then
+              echo "::error file=$f::No está enlazada en docs/adr/README.md"; faltan=1
+            fi
+          done
+          exit "$faltan"
+
+  # ─────────────── Etapa 0 · qué se despliega: servicio real o simulador (segundos) ───────────────
+  # La misma regla del Makefile: si existe servicios/<svc>/k8s/kustomization.yaml se prueba, se
+  # construye y se despliega el servicio REAL; si no, su simulador (ADR-0004). Cuando un compañero
+  # integra su servicio, las matrices de calidad e imágenes crecen solas y nadie toca este archivo.
+  descubrir:
+    name: Descubrir · servicio real o simulador
+    runs-on: ubuntu-24.04
+    outputs:
+      calidad: ${{ steps.matriz.outputs.calidad }}
+      imagenes: ${{ steps.matriz.outputs.imagenes }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Armar las matrices
+        id: matriz
+        run: |
+          calidad='[{"nombre":"simuladores","carpeta":"tests/simuladores/sistema","paquete":"simulador"}]'
+          imagenes='[{"servicio":"keycloak-sim","contexto":"tests/simuladores/sistema","simulado":"keycloak","puerto":"8090"}]'
+          for par in ms-catalogo:8001 ms-inventario:8002 ms-pedidos:8003 ms-pagos:8004 bff-web:8080 ms-confiabilidad:8005; do
+            svc="${par%%:*}"; puerto="${par##*:}"
+            if [ -f "servicios/$svc/k8s/kustomization.yaml" ]; then
+              echo "$svc: servicio real"
+              calidad=$(jq -c --arg s "$svc" '. + [{nombre: $s, carpeta: ("servicios/" + $s), paquete: "app"}]' <<< "$calidad")
+              imagenes=$(jq -c --arg s "$svc" --arg p "$puerto"                 '. + [{servicio: $s, contexto: ("servicios/" + $s), simulado: "", puerto: $p}]' <<< "$imagenes")
+            else
+              echo "$svc: simulador"
+              imagenes=$(jq -c --arg s "$svc" --arg p "$puerto"                 '. + [{servicio: $s, contexto: "tests/simuladores/sistema", simulado: $s, puerto: $p}]' <<< "$imagenes")
+            fi
+          done
+          echo "calidad=$calidad" >> "$GITHUB_OUTPUT"
+          echo "imagenes=$imagenes" >> "$GITHUB_OUTPUT"
+
+  # ─────────────── Etapa 1 · calidad por proyecto (≈ 1 min 20 s) ───────────────
+  # Un trabajo por cada código que se despliega: cada servicio real y los simuladores que reemplazan
+  # a los que aún no llegan. Cualquier hallazgo detiene la tubería.
+  calidad:
+    name: Calidad · ${{ matrix.nombre }}
+    needs: descubrir
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.descubrir.outputs.calidad) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.carpeta }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.carpeta }}/uv.lock
+      - name: Dependencias exactas de uv.lock
+        run: uv sync --frozen
+      - name: ruff (errores y formato)
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: mypy (tipos)
+        run: uv run mypy ${{ matrix.paquete }}
+      - name: bandit (código inseguro)
+        run: uv run bandit -q -r ${{ matrix.paquete }}
+      - name: pip-audit (dependencias con CVE conocidas)
+        run: uv run pip-audit --progress-spinner off
+      # Orden fijo con cobertura de RAMAS ≥ 80 % y después orden aleatorio: una prueba que depende
+      # de otra (o del reloj) se cae aquí y no se deja en verde (ADR-0012)
+      - name: pytest · orden fijo · cobertura de ramas ≥ 80 %
+        run: >-
+          uv run pytest -q -p no:randomly --cov=${{ matrix.paquete }} --cov-branch
+          --cov-report=term-missing:skip-covered --cov-fail-under=80
+      - name: pytest · orden aleatorio
+        run: uv run pytest -q -p randomly
+      - name: Cobertura en el resumen del flujo
+        if: always()
+        run: |
+          echo "### Cobertura de ramas · ${{ matrix.nombre }}" >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || echo "Sin datos" >> "$GITHUB_STEP_SUMMARY"
+
+  # ─────────────── Etapa 1 · contrato (≈ 1 min, en paralelo con calidad) ───────────────
+  contrato:
+    name: Contrato · Schemathesis ×6 y Pact pedidos → inventario
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: tests/uv.lock
+      - name: Dependencias exactas de uv.lock
+        run: uv sync --frozen
+      - name: ruff
+        run: uv run ruff check .
+      - name: pip-audit
+        run: uv run pip-audit --progress-spinner off
+      - name: Suite transversal · orden fijo
+        run: uv run pytest -q -p no:randomly
+      - name: Suite transversal · orden aleatorio
+        run: uv run pytest -q -p randomly
+      # El cambio en vivo de la sustentación, automatizado: se renombra `disponible` a `stock` en el
+      # inventario y la verificación de Pact TIENE que fallar. Si pasara, la tubería no protege nada.
+      - name: Romper el contrato a propósito (disponible → stock) debe fallar
+        run: |
+          sed -i 's/disponible/stock/g' simuladores/sistema/simulador/inventario.py
+          if uv run pytest -q -p no:randomly \
+               contrato/test_pact_pedidos_inventario.py::test_inventario_cumple_el_contrato_de_pedidos; then
+            echo "::error::El contrato NO detectó el cambio de disponible a stock"; exit 1
+          fi
+          git checkout -- simuladores/sistema/simulador/inventario.py
+          echo "OK: con disponible → stock la verificación del contrato falla y nada se despliega"
+      - name: Guardar el contrato
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: contrato-pact
+          path: tests/contrato/pacts/
+          retention-days: 30
+
+  # ─────────────── Etapa 2 · imágenes (≈ 2 min 30 s con caché) ───────────────
+  imagenes:
+    name: Imagen · ${{ matrix.servicio }}
+    needs: [descubrir, reglas, calidad, contrato]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # publicar en ghcr.io (solo en push, nunca desde un PR)
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.descubrir.outputs.imagenes) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Nombre de la imagen por SHA (nunca latest)
+        run: |
+          dueno="${GITHUB_REPOSITORY_OWNER,,}"  # ghcr exige minúsculas
+          echo "IMAGEN=ghcr.io/${dueno}/${{ matrix.servicio }}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4.4.1
+      # Caché de capas en GitHub Actions: si solo cambia el código, la capa de dependencias se reutiliza
+      - name: Construir con caché de capas
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ matrix.contexto }}
+          build-args: |
+            SERVICIO=${{ matrix.simulado }}
+            PUERTO=${{ matrix.puerto }}
+          tags: ${{ env.IMAGEN }}
+          load: true
+          cache-from: type=gha,scope=${{ matrix.servicio }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.servicio }}
+      - name: Usuario 10001 y menos de 250 MB
+        run: |
+          uid=$(docker run --rm --entrypoint id "$IMAGEN" -u)
+          bytes=$(docker image inspect "$IMAGEN" --format '{{.Size}}')
+          echo "uid=$uid · $((bytes / 1000000)) MB"
+          {
+            echo "### ${{ matrix.servicio }}"
+            echo "- \`$IMAGEN\` · uid $uid · $((bytes / 1000000)) MB"
+            echo '```text'; docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGEN" | cut -c1-110; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$uid" = 10001 ] || { echo "::error::La imagen corre con uid $uid"; exit 1; }
+          [ "$bytes" -lt 250000000 ] || { echo "::error::La imagen pesa más de 250 MB"; exit 1; }
+      - name: trivy · una CVE crítica o alta con arreglo detiene la tubería
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: ${{ env.IMAGEN }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Publicar en ghcr.io por SHA
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGEN"
+          echo "Publicada: \`$IMAGEN\`" >> "$GITHUB_STEP_SUMMARY"
+      # La MISMA imagen que se escaneó es la que se despliega en kind (se construye una sola vez)
+      - name: Pasar la imagen a la etapa de kind
+        run: |
+          docker tag "$IMAGEN" "mercadoandino/${{ matrix.servicio }}:1.0.0"
+          docker save "mercadoandino/${{ matrix.servicio }}:1.0.0" | gzip -1 > "/tmp/${{ matrix.servicio }}.tar.gz"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: /tmp/${{ matrix.servicio }}.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  # ─────────────── Etapa 3 · Kubernetes en kind (≈ 11 min) ───────────────
+  kind:
+    name: Kubernetes en kind · 12 verificaciones, carga y caos
+    needs: imagenes
+    # En cada push a una rama solo corren las etapas rápidas; kind corre en PR, en main, de noche y a mano
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Instalar kind ${{ env.KIND_VERSION }}
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+      - name: Traer las imágenes ya escaneadas
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: imagen-*
+          path: /tmp/imagenes
+          merge-multiple: true
+      - name: Cargar las imágenes en Docker
+        run: for f in /tmp/imagenes/*.tar.gz; do gunzip -c "$f" | docker load; done
+      - name: make cluster
+        run: make cluster
+      # Falla si algún Deployment no queda con todas sus réplicas listas (rollout status con tiempo límite)
+      - name: make desplegar (sin reconstruir)
+        run: make desplegar CONSTRUIR=no
+      - name: make e2e · las 12 verificaciones de integración
+        run: make e2e 2>&1 | tee reportes-e2e.txt
+      - name: Carga corta con Locust (informe p50/p95/p99)
+        run: make carga USUARIOS=50 DURACION=60s
+      - name: Experimentos de caos (registro en reportes/caos.md)
+        run: make caos
+      - name: Diagnóstico del clúster
+        if: always()
+        run: |
+          mkdir -p reportes
+          if [ -f reportes-e2e.txt ]; then cp -f reportes-e2e.txt reportes/e2e.txt; fi
+          {
+            kubectl -n mercadoandino get deploy,pods,svc,hpa,pdb -o wide
+            kubectl -n mercadoandino get events --sort-by=.lastTimestamp | tail -60
+          } > reportes/estado-cluster.txt 2>&1 || echo "kubectl no respondió (¿el clúster alcanzó a crearse?)"
+          for f in reportes/carga_resumen.txt reportes/caos.md; do
+            if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Publicar informes de carga, caos y e2e
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: informes-carga-caos-e2e
+          path: reportes/
+          retention-days: 30

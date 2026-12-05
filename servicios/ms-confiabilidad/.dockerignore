@@ -1,4 +1,27 @@
-.venv
-__pycache__
-.pytest_cache
-tests
+# Lo que NO entra al contexto de construcción (imagen más liviana y sin secretos)
+.venv/
+__pycache__/
+*.pyc
+.git/
+.github/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+htmlcov/
+# Pruebas, carga y manifiestos no se ejecutan dentro del contenedor
+tests/
+locustfile.py
+k8s/
+scripts/
+# Secretos y datos locales: jamás dentro de una capa
+.env
+.env.*
+env/
+data/
+*.db
+*.sqlite3
+docker-compose*.yml
+Makefile
+*.md

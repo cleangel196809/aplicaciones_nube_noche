@@ -1,0 +1,14 @@
+# Todos los simuladores juntos. El Makefile aplica uno por uno para poder cambiar cada simulador
+# por el servicio real en cuanto exista servicios/<servicio>/k8s/kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mercadoandino
+labels:
+  - pairs: {app.kubernetes.io/part-of: mercadoandino}
+resources:
+  - keycloak.yaml
+  - ms-catalogo.yaml
+  - ms-inventario.yaml
+  - ms-pagos.yaml
+  - ms-pedidos.yaml
+  - bff-web.yaml

@@ -1,0 +1,1 @@
+{"escenario_id": 1, "creado_por": "omar.operador", "event": "escenario_creado", "servicio": "ms-confiabilidad", "trace_id": "0eb0babbdf450293c6cb4b572acae432", "request_id": "b48a459fc7394ce8b58664ecba40813f", "span_id": "b31ac87df0a6bd61", "level": "info", "timestamp": "2026-11-28T21:43:37.144420Z"}

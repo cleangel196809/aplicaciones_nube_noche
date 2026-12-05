@@ -2,6 +2,7 @@
 
 Tolerancia de la ficha: 1e-6 en fracciones y 0.01 en minutos.
 """
+
 import pytest  # framework de pruebas: encuentra y ejecuta las funciones test_*
 
 from app.config import Configuracion

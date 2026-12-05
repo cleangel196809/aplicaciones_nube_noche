@@ -1,0 +1,97 @@
+# Emisor de tokens SIMULADO en el lugar de Keycloak (ficha A08). Misma URL que el contrato:
+# http://keycloak:8090/realms/mercadoandino (JWKS y token). Firma RS256 con una llave que nace en
+# memoria al arrancar: no está en el repositorio ni en la imagen. Las contraseñas de prueba y los
+# secretos de los clientes llegan del Secret keycloak-secret (scripts/crear_secretos.sh).
+# UNA réplica: la llave vive en el pod. Si el pod muere, los servicios siguen validando los tokens
+# ya emitidos con el JWKS en caché (5 min); solo no se pueden pedir tokens nuevos un momento.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-config
+  labels: {app: keycloak, simulador: "true"}
+data:
+  KEYCLOAK_ENTORNO: dev
+  KEYCLOAK_NIVEL_LOG: INFO
+  KEYCLOAK_DOCS_HABILITADA: "false"
+  KEYCLOAK_EMISOR: http://keycloak:8090/realms/mercadoandino
+  KEYCLOAK_AUDIENCIA: mercadoandino-api
+  KEYCLOAK_OTLP_ENDPOINT: http://otel-collector:4317
+  KEYCLOAK_TRAZAS_POR_SEGUNDO: "2"
+  KEYCLOAK_REINO: mercadoandino
+  KEYCLOAK_DURACION_TOKEN_SEGUNDOS: "300"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels: {app: keycloak, simulador: "true"}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector: {matchLabels: {app: keycloak}}
+  strategy:
+    type: RollingUpdate
+    # Primero sube el pod nuevo y espera su readiness; luego retira el viejo
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: keycloak, simulador: "true"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # 5 s de preStop + hasta 20 s de apagado elegante de uvicorn < 30 s
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: mercadoandino/keycloak-sim:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8090}]
+          envFrom:
+            - configMapRef: {name: keycloak-config}
+            - secretRef: {name: keycloak-secret}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          # Arranque: hasta 60 s (2 s x 30) antes de que liveness empiece a contar
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # Liveness solo mira el proceso: nunca dependencias (si no, una caída ajena reinicia este pod)
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Espera a que el Service y Traefik lo saquen de la lista antes de recibir SIGTERM
+            preStop: {sleep: {seconds: 5}}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels: {app: keycloak}
+spec:
+  type: ClusterIP
+  selector: {app: keycloak}
+  ports:
+    - {name: http, port: 8090, targetPort: http}

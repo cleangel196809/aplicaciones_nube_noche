@@ -1,0 +1,106 @@
+# ms-inventario SIMULADO (ficha A02, de otro compañero). Lo autorizó el docente mientras llega el real.
+# Cumple el contrato de despliegue (enunciado §7): imagen fija mercadoandino/ms-inventario:1.0.0, puerto 8002,
+# Service ms-inventario:80, ConfigMap ms-inventario-config y Secret ms-inventario-secret, 3 réplicas, tres sondas,
+# requests/limits y uid 10001. El Makefile usa servicios/ms-inventario/k8s en cuanto exista.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-inventario-config
+  labels: {app: ms-inventario, simulador: "true"}
+data:
+  # ESCALA 1000: CAF-001 arranca con 100 000 unidades por réplica para que la carga de 3 min
+  # mida latencia y no "stock agotado" (el contrato dice 100; el E2E solo compra 1).
+  INVENTARIO_ENTORNO: dev
+  INVENTARIO_NIVEL_LOG: INFO
+  INVENTARIO_DOCS_HABILITADA: "false"
+  INVENTARIO_JWKS_URL: http://keycloak:8090/realms/mercadoandino/protocol/openid-connect/certs
+  INVENTARIO_EMISOR: http://keycloak:8090/realms/mercadoandino
+  INVENTARIO_AUDIENCIA: mercadoandino-api
+  INVENTARIO_OTLP_ENDPOINT: http://otel-collector:4317
+  INVENTARIO_TRAZAS_POR_SEGUNDO: "2"
+  INVENTARIO_BODEGA_POR_DEFECTO: principal
+  INVENTARIO_ESCALA_EXISTENCIAS: "1000"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-inventario
+  labels: {app: ms-inventario, simulador: "true"}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector: {matchLabels: {app: ms-inventario}}
+  strategy:
+    type: RollingUpdate
+    # Nunca baja de 3 listas: primero sube una nueva, espera su readiness y luego retira una vieja
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: ms-inventario, simulador: "true"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # 5 s de preStop + hasta 20 s de apagado elegante de uvicorn < 30 s
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: mercadoandino/ms-inventario:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8002}]
+          envFrom:
+            - configMapRef: {name: ms-inventario-config}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          # Arranque: hasta 60 s (2 s x 30) antes de que liveness empiece a contar
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # Liveness solo mira el proceso: nunca dependencias (si no, una caída ajena reinicia este pod)
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Espera a que el Service y Traefik lo saquen de la lista antes de recibir SIGTERM
+            preStop: {sleep: {seconds: 5}}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-inventario
+  labels: {app: ms-inventario}
+spec:
+  type: ClusterIP
+  selector: {app: ms-inventario}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+# Durante un drenaje o actualización nunca quedan menos de 2 réplicas atendiendo
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ms-inventario
+spec:
+  minAvailable: 2
+  selector: {matchLabels: {app: ms-inventario}}

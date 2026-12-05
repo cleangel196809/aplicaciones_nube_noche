@@ -1,0 +1,17 @@
+# Modelo de amenazas: la base de ms-confiabilidad solo acepta conexiones de sus propios pods.
+# Si otro pod del namespace queda comprometido, no puede ni intentar conectarse a esta base.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: confiabilidad-bd-solo-su-servicio
+  labels: {app: confiabilidad-bd}
+spec:
+  podSelector:
+    matchLabels: {app: confiabilidad-bd}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: ms-confiabilidad}
+      ports:
+        - {protocol: TCP, port: 5432}

@@ -1,0 +1,96 @@
+# Tempo en modo monolítico: guarda las trazas en disco local del pod (emptyDir).
+# Basta para la verificación 12 (una traza con 3 o más servicios). Se consulta por
+# http://tempo:3200/api/traces/<id> desde dentro del clúster (no se expone fuera).
+# Bloques pequeños: con los valores por defecto (500 MB o 30 min por bloque) Tempo se quedó
+# sin memoria al cerrar el bloque de una carga larga (OOMKilled en bucle, 2026-12-05).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo-config
+  namespace: mercadoandino
+data:
+  tempo.yaml: |
+    server:
+      http_listen_port: 3200
+    distributor:
+      receivers:
+        otlp:
+          protocols:
+            grpc: {endpoint: "0.0.0.0:4317"}
+    ingester:
+      max_block_bytes: 52428800    # 50 MB: cerrar un bloque cabe de sobra en el límite de memoria
+      max_block_duration: 5m
+      trace_idle_period: 10s
+    compactor:
+      compaction:
+        block_retention: 2h        # el disco es un emptyDir de 1 Gi: no guardamos trazas viejas
+    storage:
+      trace:
+        backend: local
+        local: {path: /var/tempo/traces}
+        wal: {path: /var/tempo/wal}
+    usage_report:
+      reporting_enabled: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tempo
+  namespace: mercadoandino
+  labels: {app: tempo}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # disco local: nunca dos pods a la vez sobre los mismos datos
+  selector: {matchLabels: {app: tempo}}
+  template:
+    metadata:
+      labels: {app: tempo}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: tempo
+          image: grafana/tempo:2.10.10
+          args: ["-config.file=/conf/tempo.yaml"]
+          ports:
+            - {name: http, containerPort: 3200}
+            - {name: otlp-grpc, containerPort: 4317}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          volumeMounts:
+            - {name: config, mountPath: /conf, readOnly: true}
+            - {name: datos, mountPath: /var/tempo}
+      volumes:
+        - name: config
+          configMap: {name: tempo-config}
+        - name: datos
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tempo
+  namespace: mercadoandino
+spec:
+  selector: {app: tempo}
+  ports:
+    - {name: http, port: 3200, targetPort: http}
+    - {name: otlp-grpc, port: 4317, targetPort: otlp-grpc}

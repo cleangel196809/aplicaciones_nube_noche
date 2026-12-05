@@ -1,0 +1,111 @@
+# ms-pedidos SIMULADO (ficha A04, de otro compañero). Lo autorizó el docente mientras llega el real.
+# Cumple el contrato de despliegue (enunciado §7): imagen fija mercadoandino/ms-pedidos:1.0.0, puerto 8003,
+# Service ms-pedidos:80, ConfigMap ms-pedidos-config y Secret ms-pedidos-secret, 3 réplicas, tres sondas,
+# requests/limits y uid 10001. El Makefile usa servicios/ms-pedidos/k8s en cuanto exista.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-pedidos-config
+  labels: {app: ms-pedidos, simulador: "true"}
+data:
+  # Circuito hacia cada dependencia: se abre con 3 fallos seguidos y prueba de nuevo a los 10 s
+  PEDIDOS_ENTORNO: dev
+  PEDIDOS_NIVEL_LOG: INFO
+  PEDIDOS_DOCS_HABILITADA: "false"
+  PEDIDOS_JWKS_URL: http://keycloak:8090/realms/mercadoandino/protocol/openid-connect/certs
+  PEDIDOS_EMISOR: http://keycloak:8090/realms/mercadoandino
+  PEDIDOS_AUDIENCIA: mercadoandino-api
+  PEDIDOS_OTLP_ENDPOINT: http://otel-collector:4317
+  PEDIDOS_TRAZAS_POR_SEGUNDO: "2"
+  PEDIDOS_URL_CATALOGO: http://ms-catalogo/api/v1
+  PEDIDOS_URL_INVENTARIO: http://ms-inventario/api/v1
+  PEDIDOS_URL_PAGOS: http://ms-pagos/api/v1
+  PEDIDOS_URL_TOKEN: http://keycloak:8090/realms/mercadoandino/protocol/openid-connect/token
+  PEDIDOS_CLIENTE_ID: ms-pedidos
+  PEDIDOS_BREAKER_FALLOS: "3"
+  PEDIDOS_BREAKER_RESET_SEGUNDOS: "10"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-pedidos
+  labels: {app: ms-pedidos, simulador: "true"}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector: {matchLabels: {app: ms-pedidos}}
+  strategy:
+    type: RollingUpdate
+    # Nunca baja de 3 listas: primero sube una nueva, espera su readiness y luego retira una vieja
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: ms-pedidos, simulador: "true"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # 5 s de preStop + hasta 20 s de apagado elegante de uvicorn < 30 s
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: mercadoandino/ms-pedidos:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8003}]
+          envFrom:
+            - configMapRef: {name: ms-pedidos-config}
+            - secretRef: {name: ms-pedidos-secret}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          # Arranque: hasta 60 s (2 s x 30) antes de que liveness empiece a contar
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # Liveness solo mira el proceso: nunca dependencias (si no, una caída ajena reinicia este pod)
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Espera a que el Service y Traefik lo saquen de la lista antes de recibir SIGTERM
+            preStop: {sleep: {seconds: 5}}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-pedidos
+  labels: {app: ms-pedidos}
+spec:
+  type: ClusterIP
+  selector: {app: ms-pedidos}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+# Durante un drenaje o actualización nunca quedan menos de 2 réplicas atendiendo
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ms-pedidos
+spec:
+  minAvailable: 2
+  selector: {matchLabels: {app: ms-pedidos}}

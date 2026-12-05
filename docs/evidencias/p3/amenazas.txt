@@ -1,0 +1,13 @@
+# Modelo de amenazas: NetworkPolicy de la base y Pod Security «restricted»
+# 2026-12-05 07:46:07 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ kubectl exec ms-pedidos-55b8cdc5ff-qbb9x -- python (socket a confiabilidad-bd:5432)   # un pod que NO es ms-confiabilidad
+NO conectó a confiabilidad-bd:5432: TimeoutError
+command terminated with exit code 1
+(salida 1)
+$ kubectl exec ms-confiabilidad-66896f5d59-49r5f -- python (socket a confiabilidad-bd:5432)   # un pod de ms-confiabilidad
+conectó a confiabilidad-bd:5432
+(salida 0)
+
+$ kubectl apply --dry-run=server -f pod-como-root.yaml   # un pod que pide uid 0 en el namespace
+Error from server (Forbidden): error when creating "STDIN": pods "prueba-root" is forbidden: violates PodSecurity "restricted:v1.36": allowPrivilegeEscalation != false (container "c" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "c" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "c" must set securityContext.runAsNonRoot=true), runAsUser=0 (container "c" must not set runAsUser=0), seccompProfile (pod or container "c" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")

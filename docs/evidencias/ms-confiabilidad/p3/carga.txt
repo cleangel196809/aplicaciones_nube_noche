@@ -1,0 +1,17 @@
+===== 2026-12-05 07:31:41 make carga (200 usuarios, 3 minutos) =====
+>> Locust: 200 usuarios durante 3m contra http://andino-control-plane:30080 
+Recorrido                            Peticiones  Fallas  p50 ms  p95 ms  p99 ms  Exito %  p95 frente al SLO
+GET /api/v1/escenarios/{id}                 862       0      10      33     120   100.00  cumple
+GET /bff/v1/catalogo                       5264       0      11      29      97   100.00  cumple
+GET /bff/v1/fichas/{sku}                   5218       0       9      28      97   100.00  cumple
+POST /api/v1/disponibilidad/serie          2626       0       8      29     100   100.00  cumple
+POST /api/v1/escenarios                     862       0      14      59     150   100.00  cumple
+POST /bff/v1/compras                       3491       0      22      64     150   100.00  cumple
+------------------------------------------------------------------------------------------------
+Total                                     18323       0      11      40     120   100.00  cumple
+
+Veredicto: p50 11 ms, p95 40 ms y p99 120 ms con 200 usuarios durante 3m (18323 peticiones, 101.9 por segundo): p95 CUMPLE el SLO de 300 ms y el éxito de 100.00 % cumple el 99.5 %
+>>> «bash scripts/carga.sh 200 3m carga» tardó 182 s (salida 0)
+NAME               REFERENCE                     TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+ms-confiabilidad   Deployment/ms-confiabilidad   cpu: 74%/70%   3         6         4          7m4s
+

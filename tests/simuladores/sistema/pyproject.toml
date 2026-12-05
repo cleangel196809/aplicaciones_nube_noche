@@ -1,0 +1,65 @@
+# Simuladores DESPLEGABLES del sistema (A10, Parcial 3).
+# El docente autorizó simular los componentes que aún no entregan los compañeros. Cada simulador
+# cumple el contrato v2 (tests/contrato/contratos.yaml) y el de despliegue (puerto, sondas, uid 10001),
+# así el sistema completo corre en kind. Cuando llegue el servicio real, el Makefile lo usa en su lugar.
+[project]
+name = "simuladores-mercadoandino"
+version = "1.0.0"
+description = "Simuladores de ms-catalogo, ms-inventario, ms-pagos, ms-pedidos, bff-web y Keycloak"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.162.2",
+    "uvicorn>=0.54.0",
+    # Parser HTTP en C y bucle de eventos rápido: uvicorn los usa solos si están instalados.
+    # Con el parser en Python puro (h11) el BFF se quedaba sin CPU con 200 usuarios.
+    "httptools>=0.6.4",
+    "uvloop>=0.21.0; sys_platform != 'win32'",
+    "pydantic-settings>=2.16.2",
+    "httpx>=0.28.1",
+    "pyjwt[crypto]>=2.10",
+    # Trazas distribuidas: cada simulador manda sus tramos al Collector y propaga traceparent
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.28",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+    "opentelemetry-instrumentation-httpx>=0.49b0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "pytest-randomly>=3.16",
+    "schemathesis>=4.0",
+    "hypothesis>=6.100",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "bandit>=1.8",
+    "pip-audit>=2.7",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["pruebas"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+branch = true
+source = ["simulador"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+# tests/simuladores/ (del Parcial 2) es un paquete: sin esto mypy cree que esto es simuladores.sistema.simulador
+explicit_package_bases = true
+mypy_path = "."

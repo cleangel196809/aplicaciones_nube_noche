@@ -1,0 +1,10 @@
+# Todo MercadoAndino vive en un namespace propio (contrato de despliegue, enunciado §7)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mercadoandino
+  labels:
+    app.kubernetes.io/part-of: mercadoandino
+    # Pod Security Admission: los pods que pidan root o privilegios se rechazan al crearse
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36

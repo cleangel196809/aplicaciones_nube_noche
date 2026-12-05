@@ -1,0 +1,17 @@
+# Solo entra lo que la imagen necesita: pyproject, uv.lock y el paquete simulador/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+htmlcov/
+pruebas/
+k8s/
+scripts/
+reportes/
+*.md
+.env
+.env.*

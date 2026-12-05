@@ -90,3 +90,78 @@ curl -X POST http://localhost:8005/api/v1/presupuesto-error -H "Content-Type: ap
 - Con la arquitectura actual (237,10 min de caída al mes) **no se cumple** este SLO: se gasta más que los 216 minutos permitidos.
 - Con dos réplicas de `ms-pagos` (151,18 min) **sí se cumple**, y sobran unos 65 minutos de presupuesto para despliegues y experimentos.
 - Por eso el SLO de 99,5 % sirve de **argumento para financiar la réplica** de `ms-pagos`. No propongo 99,9 % (43,2 min): exigiría replicar toda la cadena.
+---
+
+# Versión 2 (Parcial 2)
+
+## 6. Escenarios guardados (CRUD con persistencia)
+
+Desde el Parcial 2 la calculadora guarda escenarios en `ms-confiabilidad`. Cada servicio aporta `A efectiva = 1 − (1 − A)^réplicas` y la cadena es el producto. Los números de este documento se reproducen así (con un token con `confiabilidad:escribir`):
+
+```bash
+# La cadena de compra de la sección 1 como escenario guardado (hay que mandar el token)
+curl -X POST http://localhost:8005/api/v1/escenarios -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"nombre":"cadena-compra","slo":0.995,"servicios":[{"nombre":"bff-web","disponibilidad":0.999},{"nombre":"ms-pedidos","disponibilidad":0.999},{"nombre":"ms-catalogo","disponibilidad":0.9995},{"nombre":"ms-inventario","disponibilidad":0.999},{"nombre":"ms-pagos","disponibilidad":0.998}]}'
+# → indisponibilidad_minutos_mes ≈ 237,10 y cumple_slo = false
+
+# La opción (a) de la sección 2: dos réplicas de pagos, sin volver a escribir el escenario
+curl -X PATCH http://localhost:8005/api/v1/escenarios/1 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"replicas":{"ms-pagos":2}}'
+# → indisponibilidad_minutos_mes ≈ 151,18 y cumple_slo = true
+```
+
+El servicio recalcula el resultado cada vez que lee el escenario, así que si cambia una fórmula o un `minutos_mes` por defecto, los escenarios viejos se actualizan solos. Vector de control (se verifica en las pruebas): cinco servicios al 99,9 % dan ≈ 215,57 min/mes, y con dos réplicas de pagos ≈ 172,58 min/mes.
+
+## 7. SLO de los seis servicios
+
+Propuesta para `docs/SLO.md` (A11). Todos son a 30 días; presupuesto = (1 − SLO) × 43 200. Cada servicio de la cadena de compra lleva un SLO **más alto** que el de la cadena (99,5 %), porque en serie las indisponibilidades se suman.
+
+| Servicio | SLI de disponibilidad (peticiones sin 5xx) | SLO | Presupuesto (min) | SLI de latencia |
+|---|---|---|---|---|
+| `bff-web` | sin 5xx / total | 99,9 % | 43,2 | p95 < 500 ms |
+| `ms-pedidos` | sin 5xx / total | 99,9 % | 43,2 | p95 < 500 ms |
+| `ms-catalogo` | sin 5xx / total | 99,95 % | 21,6 | p95 lecturas < 300 ms |
+| `ms-inventario` | sin 5xx / total | 99,9 % | 43,2 | p95 < 300 ms |
+| `ms-pagos` | sin 5xx / total | 99,8 % | 86,4 | p95 < 800 ms (pasarela externa) |
+| `ms-confiabilidad` | sin 5xx / total | 99,5 % | **216** | p95 lecturas < 300 ms |
+
+Si A11 cambia un valor en `docs/SLO.md`, se actualiza esta tabla (manda `docs/SLO.md`).
+
+# Versión 3 (Parcial 3)
+
+## 8. Lo que predice el servicio frente a lo que se midió en el clúster
+
+En el Parcial 3 ms-confiabilidad corre en kind con tres réplicas, y lo usé para revisar sus propias
+cuentas: en los experimentos de caos se rompe algo con carga, Locust mide y el servicio calcula con
+lo que se midió. Corrida del ensayo desde cero del 5 de diciembre de 2026
+([caos-e3.md](evidencias/ms-confiabilidad/p3/caos-e3.md)):
+
+| Experimento | Qué se rompió | Medido por Locust | Calculado por ms-confiabilidad |
+|---|---|---|---|
+| E1 | 1 de las 3 réplicas de ms-pedidos, 40 compradores, 93 s | 1785 peticiones, 0 fallas → 100 % | cadena de compra con 3 réplicas por servicio: 99,9984 % |
+| E3 | 1 de las 3 réplicas de ms-confiabilidad, 30 operadores, 92 s | 1701 peticiones, 0 fallas → 100 % | 3 réplicas con A = 0,974638: 99,9984 % |
+
+**De dónde sale la A de cada réplica.** El pod borrado estuvo fuera 7 s. Repartido entre las tres
+réplicas durante los 92 s del experimento: A = 1 − 7 / (3 × 92) = **0,974638**. Con esa A y
+`POST /api/v1/disponibilidad/paralelo`, cambiando solo el número de réplicas:
+
+| Réplicas | Disponibilidad calculada | Minutos al mes fuera | Fallas esperadas en 1701 peticiones |
+|---:|---:|---:|---:|
+| 1 | 97,4638 % | 1095,65 | 43,1 |
+| 2 | 99,9357 % | 27,79 | 1,1 |
+| 3 | 99,9984 % | 0,70 | 0,03 |
+| 4 | 99,99996 % | 0,02 | ≈ 0 |
+| 6 | ≈ 100 % | ≈ 0 | ≈ 0 |
+
+**Lectura.** Con tres réplicas la fórmula esperaba 0,03 fallas y Locust midió 0, así que las dos
+cifras concuerdan. Con una sola réplica, esos 7 s habrían sido 43 peticiones perdidas. El presupuesto
+del SLO de 99,5 % es de 216 min al mes: una réplica lo gastaría cinco veces, dos ya cumplen y tres
+dejan casi todo el presupuesto libre.
+
+**Lo que la fórmula no ve.** `1 − (1 − A)^n` supone que las réplicas fallan **por separado**. En kind
+las tres réplicas comparten un nodo y una base (StatefulSet de una réplica), así que si cae el nodo
+o la base caen todas a la vez. Por eso subir a 6 réplicas no protege contra esas fallas, y en kind
+el presupuesto lo gastan el nodo, la base y los despliegues, no la pérdida de un pod. Lo que sí
+cambiaría el número real: un segundo nodo con `topologySpreadConstraints` y una réplica de la base
+(deudas D11 y D6 de `docs/PRODUCCION.md`). Las réplicas que suma el HPA, de 3 a 6, son para la
+latencia, no para la disponibilidad.

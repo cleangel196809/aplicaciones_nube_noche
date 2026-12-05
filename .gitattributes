@@ -1,0 +1,14 @@
+# Finales de línea: todo el texto se guarda en el repositorio con LF.
+# Las imágenes, la CI y el clúster son Linux: un script .sh con CRLF falla con "$'\r': command not found".
+* text=auto eol=lf
+# Archivos que solo se usan en Windows conservan CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+# Binarios: git no los toca
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary

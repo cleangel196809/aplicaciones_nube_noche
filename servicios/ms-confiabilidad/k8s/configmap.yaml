@@ -1,0 +1,27 @@
+# Configuración NO sensible (factor III): la misma imagen sirve en cualquier entorno.
+# Las credenciales NO van aquí: CONFIABILIDAD_URL_BD llega desde el Secret ms-confiabilidad-secret,
+# que crea scripts/crear_secretos.sh al desplegar (nunca se versiona). Ver secret.ejemplo.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-confiabilidad-config
+  labels: {app: ms-confiabilidad}
+data:
+  CONFIABILIDAD_ENTORNO: "dev"
+  CONFIABILIDAD_NIVEL_LOG: "INFO"
+  CONFIABILIDAD_DOCS_HABILITADA: "false"
+  CONFIABILIDAD_TIPO_REPOSITORIO: "sql"
+  # Plazo para conectar a PostgreSQL: menor que el timeout de la readiness (3 s)
+  CONFIABILIDAD_BD_TIMEOUT_CONEXION: "2"
+  # Seguridad: el emisor de tokens del clúster (Keycloak o su simulador, mismo contrato)
+  CONFIABILIDAD_JWKS_URL: "http://keycloak:8090/realms/mercadoandino/protocol/openid-connect/certs"
+  CONFIABILIDAD_EMISOR: "http://keycloak:8090/realms/mercadoandino"
+  CONFIABILIDAD_AUDIENCIA: "mercadoandino-api"
+  # Trazas hacia el Collector (OTLP gRPC); el Collector las manda a Tempo
+  CONFIABILIDAD_OTLP_ENDPOINT: "http://otel-collector:4317"
+  # Circuito hacia la base: 5 fallos seguidos lo abren y a los 10 s prueba de nuevo
+  CONFIABILIDAD_BREAKER_FALLOS: "5"
+  CONFIABILIDAD_BREAKER_RESET_SEGUNDOS: "10"
+  CONFIABILIDAD_MAMPARO_MAX_CONCURRENTES: "20"
+  # En Kubernetes el descubrimiento es el DNS del Service: no se usa Consul
+  CONFIABILIDAD_CONSUL_URL: ""

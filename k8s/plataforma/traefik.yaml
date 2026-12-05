@@ -1,0 +1,116 @@
+# Perímetro: Traefik v3 es la ÚNICA puerta desde fuera del clúster (NodePort 30080 → 127.0.0.1:8080).
+# Provisional del grupo: el perímetro es de A09; mientras llega, este manifiesto cumple el mismo
+# papel con el proveedor Ingress estándar (rutas en rutas.yaml). Sin TLS ni credenciales versionadas.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: traefik
+  namespace: mercadoandino
+automountServiceAccountToken: true  # Traefik SÍ necesita hablar con la API para leer los Ingress
+---
+# Permisos mínimos para leer Ingress, Services y EndpointSlices (solo lectura, salvo el estado del Ingress)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: traefik-mercadoandino
+rules:
+  - apiGroups: [""]
+    resources: [services, secrets, nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, ingressclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses/status]
+    verbs: [update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: traefik-mercadoandino
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: traefik-mercadoandino
+subjects:
+  - kind: ServiceAccount
+    name: traefik
+    namespace: mercadoandino
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: traefik
+spec:
+  controller: traefik.io/ingress-controller
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traefik
+  namespace: mercadoandino
+  labels: {app: traefik}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: traefik}}
+  template:
+    metadata:
+      labels: {app: traefik}
+    spec:
+      serviceAccountName: traefik
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: traefik
+          image: traefik:v3.8.0
+          args:
+            - --entryPoints.web.address=:8000
+            - --entryPoints.traefik.address=:9000
+            - --ping=true
+            - --providers.kubernetesIngress=true
+            - --providers.kubernetesIngress.namespaces=mercadoandino
+            # Cierra las conexiones ociosas a los pods a los 30 s: antes que uvicorn (65 s), nunca después
+            - --serversTransport.forwardingTimeouts.idleConnTimeout=30s
+            - --log.level=INFO
+            - --accessLog=true
+            - --accessLog.format=json
+            - --metrics.prometheus=true
+            # Sin avisos ni estadísticas hacia internet
+            - --global.checkNewVersion=false
+            - --global.sendAnonymousUsage=false
+          ports:
+            - {name: web, containerPort: 8000}
+            - {name: admin, containerPort: 9000}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /ping, port: admin}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /ping, port: admin}
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik
+  namespace: mercadoandino
+  labels: {app: traefik}
+spec:
+  type: NodePort
+  selector: {app: traefik}
+  ports:
+    - {name: web, port: 80, targetPort: web, nodePort: 30080}

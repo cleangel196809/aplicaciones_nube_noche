@@ -1,0 +1,111 @@
+# Etapa «contrato»: suite transversal (Schemathesis ×6 y Pact) en los dos órdenes, y la ruptura a propósito
+# 2026-12-05 07:42:18 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ uv run ruff check .
+All checks passed!
+$ uv run pip-audit
+No known vulnerabilities found
+$ uv run pytest -q -p no:randomly
+..............ssssssuuuuuuuuuuu.uuuuuuuuuuuuuuuu.uuuuuuuuu.uuuuuuuuuuu.u [ 28%]
+uuuuuuuuuuu.uuuuuuuuuuuuuuuuu...................ss.sssss.sssss.sss...... [ 54%]
+........................................................................ [ 81%]
+.................s..s.s.ss.sssss.sss..........s...                       [100%]
+=============================== warnings summary ===============================
+../../venv/lib/python3.13/site-packages/pact/generate/__init__.py:167
+  /venv/lib/python3.13/site-packages/pact/generate/__init__.py:167: DeprecationWarning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+    return __builtins_import(name, globals, locals, fromlist, level)
+
+../../venv/lib/python3.13/site-packages/pact/generate/__init__.py:167
+  /venv/lib/python3.13/site-packages/pact/generate/__init__.py:167: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    return __builtins_import(name, globals, locals, fromlist, level)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] contrato/test_contratos.py:108: bff-web no está levantado en http://localhost:8080 (defina URL_BFF_WEB o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-catalogo no está levantado en http://localhost:8001 (defina URL_MS_CATALOGO o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-confiabilidad no está levantado en http://localhost:8005 (defina URL_MS_CONFIABILIDAD o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-inventario no está levantado en http://localhost:8002 (defina URL_MS_INVENTARIO o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-pagos no está levantado en http://localhost:8004 (defina URL_MS_PAGOS o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-pedidos no está levantado en http://localhost:8003 (defina URL_MS_PEDIDOS o levántelo)
+SKIPPED [3] seguridad/test_estatico.py:18: bff-web aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-catalogo aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-inventario aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-pagos aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-pedidos aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [1] observabilidad/test_registros.py:34: bff-web aún no tiene código
+SKIPPED [1] observabilidad/test_registros.py:34: ms-inventario aún no tiene código
+SKIPPED [1] observabilidad/test_registros.py:34: ms-pedidos aún no tiene código
+SKIPPED [2] observabilidad/test_registros.py:54: bff-web aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-catalogo aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-inventario aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-pagos aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-pedidos aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [1] resiliencia/test_resiliencia.py:47: Requiere Docker y URL_MS_PAGOS (p. ej. http://localhost:8004) con la plataforma levantada
+155 passed, 35 skipped, 2 warnings, 76 subtests passed in 50.51s
+$ uv run pytest -q -p randomly
+uuuuuuuuuuu.uuuuuuuuuuu.uuuuuuuuuuuu.uuuuuuuuuuuuuuuu.uuuuuuuuu.uuuuuuuu [ 27%]
+uuuuuuuuu.......s....s.......s.ss.s...s................................. [ 54%]
+........................................................................ [ 81%]
+.......s.ss.ss..ssssssss........ssss.ssssssss.ss.s                       [100%]
+=============================== warnings summary ===============================
+../../venv/lib/python3.13/site-packages/pact/generate/__init__.py:167
+  /venv/lib/python3.13/site-packages/pact/generate/__init__.py:167: DeprecationWarning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+    return __builtins_import(name, globals, locals, fromlist, level)
+
+../../venv/lib/python3.13/site-packages/pact/generate/__init__.py:167
+  /venv/lib/python3.13/site-packages/pact/generate/__init__.py:167: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    return __builtins_import(name, globals, locals, fromlist, level)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] contrato/test_contratos.py:108: ms-inventario no está levantado en http://localhost:8002 (defina URL_MS_INVENTARIO o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-catalogo no está levantado en http://localhost:8001 (defina URL_MS_CATALOGO o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-confiabilidad no está levantado en http://localhost:8005 (defina URL_MS_CONFIABILIDAD o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-pedidos no está levantado en http://localhost:8003 (defina URL_MS_PEDIDOS o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: ms-pagos no está levantado en http://localhost:8004 (defina URL_MS_PAGOS o levántelo)
+SKIPPED [1] contrato/test_contratos.py:108: bff-web no está levantado en http://localhost:8080 (defina URL_BFF_WEB o levántelo)
+SKIPPED [1] resiliencia/test_resiliencia.py:47: Requiere Docker y URL_MS_PAGOS (p. ej. http://localhost:8004) con la plataforma levantada
+SKIPPED [2] observabilidad/test_registros.py:54: ms-pedidos aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: bff-web aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-inventario aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [1] observabilidad/test_registros.py:34: ms-inventario aún no tiene código
+SKIPPED [2] observabilidad/test_registros.py:54: ms-pagos aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [2] observabilidad/test_registros.py:54: ms-catalogo aún no tiene app/observabilidad.py (semana 6 pendiente en ese servicio)
+SKIPPED [1] observabilidad/test_registros.py:34: bff-web aún no tiene código
+SKIPPED [1] observabilidad/test_registros.py:34: ms-pedidos aún no tiene código
+SKIPPED [3] seguridad/test_estatico.py:18: bff-web aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-pedidos aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-catalogo aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-inventario aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+SKIPPED [3] seguridad/test_estatico.py:18: ms-pagos aún no tiene app/seguridad.py (semana 7 pendiente en ese servicio)
+155 passed, 35 skipped, 2 warnings, 76 subtests passed in 48.09s
+(salida 0)
+
+=================== Ruptura a propósito: sed -i 's/disponible/stock/g' simulador/inventario.py ===================
+$ uv run pytest -q contrato/test_pact_pedidos_inventario.py::test_inventario_cumple_el_contrato_de_pedidos
+Verifying a pact between ms-pedidos and ms-inventario
+    returns a response which
+      has a matching body (OK)
+    returns a response which
+      has a matching body (OK)
+    returns a response which
+      has a matching body (FAILED)
+    returns a response which
+      has a matching body (FAILED)
+Failures:
+1) Verifying a pact between ms-pedidos and ms-inventario Given el SKU tiene unidades disponibles - una reserva que alcanza
+    1.1) has a matching body
+           $ -> Actual map is missing the following keys: disponible
+2) Verifying a pact between ms-pedidos and ms-inventario Given el SKU tiene unidades disponibles - una reserva que no alcanza
+    2.1) has a matching body
+           $ -> Actual map is missing the following keys: disponible
+FAILED contrato/test_pact_pedidos_inventario.py::test_inventario_cumple_el_contrato_de_pedidos
+1 failed, 2 warnings in 2.07s
+
+$ (simuladores) uv run pytest -q -p no:randomly   con el mismo cambio
+FAILED pruebas/test_pagos_pedidos.py::test_respuestas_raras_de_las_dependencias_son_502
+FAILED pruebas/test_pagos_pedidos.py::test_inventario_caido_503_rapido_circuito_abierto_y_recuperacion
+FAILED pruebas/test_pagos_pedidos.py::test_pedidos_listar_modificar_cancelar_y_borrar
+24 failed, 64 passed, 2 warnings in 12.40s
+
+(inventario.py restaurado: 0 cambios pendientes)

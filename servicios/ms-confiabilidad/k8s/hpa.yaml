@@ -1,0 +1,21 @@
+# Escalado horizontal: nunca menos de 3 réplicas (la disponibilidad que el servicio calcula
+# para sí mismo asume 3) y como máximo 6, al 70 % de la CPU pedida (requests: 100m).
+# Necesita metrics-server (lo instala `make desplegar`).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ms-confiabilidad
+  labels: {app: ms-confiabilidad}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: ms-confiabilidad}
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+  behavior:
+    # Bajar con calma (2 min sin carga) para no subir y bajar en cada pico de Locust
+    scaleDown:
+      stabilizationWindowSeconds: 120

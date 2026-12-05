@@ -3,6 +3,7 @@
 Valida reglas de negocio, completa valores por defecto y usa las fórmulas puras.
 NO importa FastAPI: recibe datos de Python y devuelve diccionarios.
 """
+
 from app.config import Configuracion
 from app.dominio import calculos
 from app.errores import ValorFueraDeRango

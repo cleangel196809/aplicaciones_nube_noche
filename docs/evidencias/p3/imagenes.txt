@@ -1,0 +1,52 @@
+# Imágenes: docker image ls, id -u, tamaño en bytes, trivy (CRITICAL/HIGH con arreglo) y docker history
+# 2026-12-05 07:44:38 -0500 · commit 888a18a · feat/p3-A10-pruebas-ci
+
+$ docker image ls
+REPOSITORY:TAG                                       SIZE
+mercadoandino/ms-confiabilidad:1.0.0                 216MB
+mercadoandino/ms-confiabilidad:1.0.1                 216MB
+mercadoandino/ms-pedidos:1.0.0                       182MB
+mercadoandino/ms-catalogo:1.0.0                      182MB
+mercadoandino/keycloak-sim:1.0.0                     182MB
+mercadoandino/ms-pagos:1.0.0                         182MB
+mercadoandino/bff-web:1.0.0                          182MB
+mercadoandino/ms-inventario:1.0.0                    182MB
+
+$ docker run --rm mercadoandino/ms-confiabilidad:1.0.0 id -u  →  10001   ·   215528116 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-confiabilidad:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/ms-catalogo:1.0.0 id -u  →  10001   ·   182468994 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-catalogo:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/ms-inventario:1.0.0 id -u  →  10001   ·   182469000 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-inventario:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/ms-pedidos:1.0.0 id -u  →  10001   ·   182468991 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-pedidos:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/ms-pagos:1.0.0 id -u  →  10001   ·   182468985 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/ms-pagos:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/bff-web:1.0.0 id -u  →  10001   ·   182468982 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/bff-web:1.0.0  →  salida 0 (0 = ninguna)
+$ docker run --rm mercadoandino/keycloak-sim:1.0.0 id -u  →  10001   ·   182468985 bytes
+  trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 mercadoandino/keycloak-sim:1.0.0  →  salida 0 (0 = ninguna)
+
+$ docker history mercadoandino/ms-confiabilidad:1.0.0
+SIZE      CREATED BY
+0B        CMD ["uvicorn" "app.main:app" "--host" "0.0.…
+0B        HEALTHCHECK {Test:[CMD python -c import urll…
+0B        EXPOSE 8005/tcp
+0B        USER 10001
+0B        ENV PATH=/app/.venv/bin:/usr/local/bin:/usr/…
+116MB     COPY --chown=andino:andino /app /app # build…
+8.19kB    WORKDIR /app
+47.8MB    COPY / / # buildkit
+
+$ docker history mercadoandino/ms-pedidos:1.0.0
+SIZE      CREATED BY
+0B        CMD ["python" "-m" "simulador"]
+0B        HEALTHCHECK {Test:[CMD python -c import os, …
+0B        EXPOSE 8003/tcp
+0B        USER 10001
+0B        ENV PATH=/app/.venv/bin:/usr/local/bin:/usr/…
+0B        ARG PUERTO=8003
+0B        ARG SERVICIO=ms-pedidos
+90.7MB    COPY --chown=andino:andino /app /app # build…
+8.19kB    WORKDIR /app
+47.8MB    COPY / / # buildkit

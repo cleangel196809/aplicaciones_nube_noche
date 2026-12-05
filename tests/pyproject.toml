@@ -1,24 +1,67 @@
 # Proyecto uv del grupo de pruebas transversales (A10)
 [project]
 name = "pruebas-mercadoandino"
-version = "0.1.0"
-description = "A10: pruebas transversales de contrato, aceptacion y resiliencia"
+version = "2.0.0"
+description = "A10: pruebas transversales de contrato, seguridad, resiliencia, observabilidad y aceptacion"
 requires-python = ">=3.13"
-# Lo que necesitan los simuladores (fastapi, pydantic-settings) y las pruebas (httpx, pytest, pyyaml)
+# Lo que necesitan los simuladores (fastapi, pydantic-settings), las pruebas (httpx, pytest, pyyaml)
+# y, en el Parcial 2, los tokens (pyjwt), la resiliencia (tenacity, pybreaker) y los registros (structlog)
 dependencies = [
     "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic-settings>=2.6",
     "pytest>=8.3",
+    "pytest-asyncio>=0.24",
     "pyyaml>=6.0",
+    "pyjwt[crypto]>=2.10",
+    "tenacity>=9.0",
+    "pybreaker>=1.2",
+    "structlog>=24.4",
+    "opentelemetry-sdk>=1.28",
+    # Parcial 3 (A10): la suite de contrato arma EN MEMORIA los seis servicios: los cinco simuladores
+    # del sistema (simuladores/sistema) y el ms-confiabilidad real (servicios/ms-confiabilidad).
+    # Por eso necesita lo que ellos usan en tiempo de ejecución.
+    "uvicorn>=0.54.0",
+    "httptools>=0.6.4",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.28",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+    "opentelemetry-instrumentation-httpx>=0.49b0",
+    "opentelemetry-exporter-prometheus>=0.49b0",
+    "prometheus-client>=0.21",
+    "sqlmodel>=0.0.22",
+    "psycopg[binary]>=3.2",
+    # Contrato: Schemathesis sobre los seis openapi.json y Pact entre ms-pedidos e ms-inventario
+    "schemathesis>=4.0",
+    "hypothesis>=6.100",
+    "pact-python>=3.0",
+    # Semana 9: orden aleatorio (las pruebas no dependen unas de otras) y cobertura
+    "pytest-randomly>=3.16",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    # Puerta de la tubería: dependencias con CVE conocidas detienen el flujo
+    "pip-audit>=2.7",
 ]
 
 [tool.pytest.ini_options]
 # "." permite importar simuladores/, contrato/ y resiliencia/ desde las pruebas
-pythonpath = ["."]
+# Parcial 3: también los simuladores del sistema (paquete simulador) y ms-confiabilidad (paquete app)
+pythonpath = [".", "simuladores/sistema", "../servicios/ms-confiabilidad"]
+# Solo las carpetas de A10: las pruebas propias de los simuladores corren en su proyecto
+testpaths = ["contrato", "aceptacion", "seguridad", "observabilidad", "resiliencia"]
 # importlib evita choques entre archivos de prueba con el mismo nombre en carpetas distintas
 addopts = "--import-mode=importlib -ra"
+# Las pruebas asincronas (async def test_...) se ejecutan solas, sin decorador
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 # Marcador propio: "uv run pytest -m resiliencia" corre solo esas pruebas
 markers = [
     "resiliencia: apaga contenedores reales con docker compose (lento)",
 ]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Reglas explícitas (las de ruff por defecto cambian entre versiones): errores de estilo (E, W),
+# pyflakes (F) e imports ordenados (I). Así la puerta de la tubería no se mueve sola.
+select = ["E", "F", "W", "I"]

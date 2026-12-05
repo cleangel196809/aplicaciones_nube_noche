@@ -1,0 +1,145 @@
+commit 12f50ee · rama feat/p3-A10-pruebas-ci
+===== 2026-12-05 07:26:32 make limpiar y sin imágenes viejas =====
+===== 2026-12-05 07:26:36 make cluster =====
+>>> «make cluster» tardó 32 s (salida 0)
+===== 2026-12-05 07:27:08 make desplegar =====
+>>> «make desplegar» tardó 82 s (salida 0)
+===== 2026-12-05 07:28:30 imágenes: docker image ls, id -u, trivy =====
+===== 2026-12-05 07:28:41 estado inicial =====
+===== 2026-12-05 07:28:41 make e2e =====
+    la respuesta más lenta tardó 0.045884s
+>>> «bash scripts/e2e-k8s.sh» tardó 180 s (salida 0)
+===== 2026-12-05 07:31:41 make carga (200 usuarios, 3 minutos) =====
+>>> «bash scripts/carga.sh 200 3m carga» tardó 182 s (salida 0)
+===== 2026-12-05 07:34:43 make caos =====
+- Compras directas con inventario caído (la más lenta tardó 0.029683 s):
+>>> «bash scripts/caos.sh» tardó 303 s (salida 0)
+===== 2026-12-05 07:39:46 estado final =====
+===== 2026-12-05 07:39:48 fin =====
+
+===== 2026-12-05 07:28:41 estado inicial =====
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                 SELECTOR
+deployment.apps/bff-web            3/3     3            3           64s   api          mercadoandino/bff-web:1.0.0            app=bff-web
+deployment.apps/keycloak           1/1     1            1           67s   api          mercadoandino/keycloak-sim:1.0.0       app=keycloak
+deployment.apps/ms-catalogo        3/3     3            3           66s   api          mercadoandino/ms-catalogo:1.0.0        app=ms-catalogo
+deployment.apps/ms-confiabilidad   3/3     3            3           62s   api          mercadoandino/ms-confiabilidad:1.0.0   app=ms-confiabilidad
+deployment.apps/ms-inventario      3/3     3            3           66s   api          mercadoandino/ms-inventario:1.0.0      app=ms-inventario
+deployment.apps/ms-pagos           3/3     3            3           65s   api          mercadoandino/ms-pagos:1.0.0           app=ms-pagos
+deployment.apps/ms-pedidos         3/3     3            3           65s   api          mercadoandino/ms-pedidos:1.0.0         app=ms-pedidos
+deployment.apps/otel-collector     1/1     1            1           70s   collector    otel/opentelemetry-collector:0.166.0   app=otel-collector
+deployment.apps/tempo              1/1     1            1           70s   tempo        grafana/tempo:2.10.10                  app=tempo
+deployment.apps/traefik            1/1     1            1           69s   traefik      traefik:v3.8.0                         app=traefik
+
+NAME                                    READY   STATUS    RESTARTS   AGE   IP            NODE                   NOMINATED NODE   READINESS GATES
+pod/bff-web-d459f6c84-g56xh             1/1     Running   0          64s   10.244.0.22   andino-control-plane   <none>           <none>
+pod/bff-web-d459f6c84-rq4cq             1/1     Running   0          64s   10.244.0.23   andino-control-plane   <none>           <none>
+pod/bff-web-d459f6c84-zw62v             1/1     Running   0          64s   10.244.0.24   andino-control-plane   <none>           <none>
+pod/confiabilidad-bd-0                  1/1     Running   0          62s   10.244.0.29   andino-control-plane   <none>           <none>
+pod/keycloak-f84485685-dvhnn            1/1     Running   0          67s   10.244.0.9    andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-2jtsc        1/1     Running   0          66s   10.244.0.10   andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-7pjrn        1/1     Running   0          66s   10.244.0.11   andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-xr9bj        1/1     Running   0          66s   10.244.0.12   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-8k4qx   1/1     Running   0          62s   10.244.0.27   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-l4f69   1/1     Running   0          62s   10.244.0.26   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-rvd9k   1/1     Running   0          62s   10.244.0.25   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-889c5      1/1     Running   0          66s   10.244.0.13   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-tpd5h      1/1     Running   0          66s   10.244.0.14   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-whbm8      1/1     Running   0          66s   10.244.0.15   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-99grl           1/1     Running   0          64s   10.244.0.21   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-j57sn           1/1     Running   0          64s   10.244.0.19   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-wrtnt           1/1     Running   0          64s   10.244.0.20   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-h6kjx         1/1     Running   0          65s   10.244.0.17   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-qbb9x         1/1     Running   0          65s   10.244.0.18   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-xr6t9         1/1     Running   0          65s   10.244.0.16   andino-control-plane   <none>           <none>
+pod/otel-collector-58bcb6fb59-kkx46     1/1     Running   0          70s   10.244.0.6    andino-control-plane   <none>           <none>
+pod/tempo-65c7496c8d-nzgzk              1/1     Running   0          69s   10.244.0.7    andino-control-plane   <none>           <none>
+pod/traefik-b847dff4b-flp5m             1/1     Running   0          69s   10.244.0.8    andino-control-plane   <none>           <none>
+
+NAME                       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)             AGE   SELECTOR
+service/bff-web            ClusterIP   10.96.91.72     <none>        80/TCP              64s   app=bff-web
+service/confiabilidad-bd   ClusterIP   10.96.138.126   <none>        5432/TCP            63s   app=confiabilidad-bd
+service/keycloak           ClusterIP   10.96.240.56    <none>        8090/TCP            67s   app=keycloak
+service/ms-catalogo        ClusterIP   10.96.183.147   <none>        80/TCP              66s   app=ms-catalogo
+service/ms-confiabilidad   ClusterIP   10.96.238.188   <none>        80/TCP              62s   app=ms-confiabilidad
+service/ms-inventario      ClusterIP   10.96.207.187   <none>        80/TCP              66s   app=ms-inventario
+service/ms-pagos           ClusterIP   10.96.137.143   <none>        80/TCP              64s   app=ms-pagos
+service/ms-pedidos         ClusterIP   10.96.244.174   <none>        80/TCP              65s   app=ms-pedidos
+service/otel-collector     ClusterIP   10.96.147.82    <none>        4317/TCP,4318/TCP   70s   app=otel-collector
+service/tempo              ClusterIP   10.96.22.236    <none>        3200/TCP,4317/TCP   69s   app=tempo
+service/traefik            NodePort    10.96.42.142    <none>        80:30080/TCP        69s   app=traefik
+
+NAME                                                   REFERENCE                     TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/ms-confiabilidad   Deployment/ms-confiabilidad   cpu: <unknown>/70%   3         6         3          62s
+
+NAME                                          MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/bff-web            2               N/A               1                     63s
+poddisruptionbudget.policy/ms-catalogo        2               N/A               1                     66s
+poddisruptionbudget.policy/ms-confiabilidad   2               N/A               1                     62s
+poddisruptionbudget.policy/ms-inventario      2               N/A               1                     66s
+poddisruptionbudget.policy/ms-pagos           2               N/A               1                     64s
+poddisruptionbudget.policy/ms-pedidos         2               N/A               1                     65s
+
+===== 2026-12-05 07:39:46 estado final =====
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                 SELECTOR
+deployment.apps/bff-web            3/3     3            3           12m   api          mercadoandino/bff-web:1.0.0            app=bff-web
+deployment.apps/keycloak           1/1     1            1           12m   api          mercadoandino/keycloak-sim:1.0.0       app=keycloak
+deployment.apps/ms-catalogo        3/3     3            3           12m   api          mercadoandino/ms-catalogo:1.0.0        app=ms-catalogo
+deployment.apps/ms-confiabilidad   3/3     3            3           12m   api          mercadoandino/ms-confiabilidad:1.0.0   app=ms-confiabilidad
+deployment.apps/ms-inventario      3/3     3            3           12m   api          mercadoandino/ms-inventario:1.0.0      app=ms-inventario
+deployment.apps/ms-pagos           3/3     3            3           12m   api          mercadoandino/ms-pagos:1.0.0           app=ms-pagos
+deployment.apps/ms-pedidos         3/3     3            3           12m   api          mercadoandino/ms-pedidos:1.0.0         app=ms-pedidos
+deployment.apps/otel-collector     1/1     1            1           12m   collector    otel/opentelemetry-collector:0.166.0   app=otel-collector
+deployment.apps/tempo              1/1     1            1           12m   tempo        grafana/tempo:2.10.10                  app=tempo
+deployment.apps/traefik            1/1     1            1           12m   traefik      traefik:v3.8.0                         app=traefik
+
+NAME                                    READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+pod/bff-web-d459f6c84-k454f             1/1     Running   0          9m58s   10.244.0.36   andino-control-plane   <none>           <none>
+pod/bff-web-d459f6c84-rq4cq             1/1     Running   0          12m     10.244.0.23   andino-control-plane   <none>           <none>
+pod/bff-web-d459f6c84-zw62v             1/1     Running   0          12m     10.244.0.24   andino-control-plane   <none>           <none>
+pod/confiabilidad-bd-0                  1/1     Running   0          8m55s   10.244.0.40   andino-control-plane   <none>           <none>
+pod/keycloak-f84485685-dvhnn            1/1     Running   0          12m     10.244.0.9    andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-2jtsc        1/1     Running   0          12m     10.244.0.10   andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-7pjrn        1/1     Running   0          12m     10.244.0.11   andino-control-plane   <none>           <none>
+pod/ms-catalogo-7f4d666f59-xr9bj        1/1     Running   0          12m     10.244.0.12   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-78j4g   1/1     Running   0          10m     10.244.0.35   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-dlr74   1/1     Running   0          66s     10.244.0.46   andino-control-plane   <none>           <none>
+pod/ms-confiabilidad-66896f5d59-p4jq8   1/1     Running   0          10m     10.244.0.34   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-7vfsh      1/1     Running   0          2m35s   10.244.0.45   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-8hdzb      1/1     Running   0          2m35s   10.244.0.44   andino-control-plane   <none>           <none>
+pod/ms-inventario-7586589f7c-gk69l      1/1     Running   0          2m35s   10.244.0.43   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-99grl           1/1     Running   0          12m     10.244.0.21   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-j57sn           1/1     Running   0          12m     10.244.0.19   andino-control-plane   <none>           <none>
+pod/ms-pagos-69b7fdd67d-wrtnt           1/1     Running   0          12m     10.244.0.20   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-qbb9x         1/1     Running   0          12m     10.244.0.18   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-rh48h         1/1     Running   0          4m30s   10.244.0.42   andino-control-plane   <none>           <none>
+pod/ms-pedidos-55b8cdc5ff-xr6t9         1/1     Running   0          12m     10.244.0.16   andino-control-plane   <none>           <none>
+pod/otel-collector-58bcb6fb59-kkx46     1/1     Running   0          12m     10.244.0.6    andino-control-plane   <none>           <none>
+pod/tempo-65c7496c8d-nzgzk              1/1     Running   0          12m     10.244.0.7    andino-control-plane   <none>           <none>
+pod/traefik-b847dff4b-flp5m             1/1     Running   0          12m     10.244.0.8    andino-control-plane   <none>           <none>
+
+NAME                       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)             AGE   SELECTOR
+service/bff-web            ClusterIP   10.96.91.72     <none>        80/TCP              12m   app=bff-web
+service/confiabilidad-bd   ClusterIP   10.96.138.126   <none>        5432/TCP            12m   app=confiabilidad-bd
+service/keycloak           ClusterIP   10.96.240.56    <none>        8090/TCP            12m   app=keycloak
+service/ms-catalogo        ClusterIP   10.96.183.147   <none>        80/TCP              12m   app=ms-catalogo
+service/ms-confiabilidad   ClusterIP   10.96.238.188   <none>        80/TCP              12m   app=ms-confiabilidad
+service/ms-inventario      ClusterIP   10.96.207.187   <none>        80/TCP              12m   app=ms-inventario
+service/ms-pagos           ClusterIP   10.96.137.143   <none>        80/TCP              12m   app=ms-pagos
+service/ms-pedidos         ClusterIP   10.96.244.174   <none>        80/TCP              12m   app=ms-pedidos
+service/otel-collector     ClusterIP   10.96.147.82    <none>        4317/TCP,4318/TCP   12m   app=otel-collector
+service/tempo              ClusterIP   10.96.22.236    <none>        3200/TCP,4317/TCP   12m   app=tempo
+service/traefik            NodePort    10.96.42.142    <none>        80:30080/TCP        12m   app=traefik
+
+NAME                                                   REFERENCE                     TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/ms-confiabilidad   Deployment/ms-confiabilidad   cpu: 55%/70%   3         6         3          12m
+
+NAME                                          MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/bff-web            2               N/A               1                     12m
+poddisruptionbudget.policy/ms-catalogo        2               N/A               1                     12m
+poddisruptionbudget.policy/ms-confiabilidad   2               N/A               1                     12m
+poddisruptionbudget.policy/ms-inventario      2               N/A               1                     12m
+poddisruptionbudget.policy/ms-pagos           2               N/A               1                     12m
+poddisruptionbudget.policy/ms-pedidos         2               N/A               1                     12m
+andino-control-plane CPU 29.23% · memoria 2.993GiB / 7.648GiB
+
+===== 2026-12-05 07:39:48 fin =====

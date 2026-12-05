@@ -1,0 +1,272 @@
+{
+  "consumer": {
+    "name": "ms-pedidos"
+  },
+  "interactions": [
+    {
+      "description": "la liberación de una reserva (compensación de la saga)",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "existe una reserva",
+          "params": {
+            "reserva_id": "5b0c6a8e-3f1d-4c2a-9e7b-2d4f6a8c0e11",
+            "sku": "CAF-001",
+            "unidades": 2
+          }
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer eyJhbGciOiJSUzI1NiJ9.e30.firma"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer [A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$"
+                }
+              ]
+            }
+          }
+        },
+        "method": "DELETE",
+        "path": "/api/v1/existencias/CAF-001/reservas/5b0c6a8e-3f1d-4c2a-9e7b-2d4f6a8c0e11"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "una reserva de un SKU sin existencias",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "el SKU no tiene existencias",
+          "params": {
+            "sku": "ZZZ-999"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "unidades": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer eyJhbGciOiJSUzI1NiJ9.e30.firma"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer [A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/v1/existencias/ZZZ-999/reservas"
+      },
+      "response": {
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "una reserva que alcanza",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "el SKU tiene unidades disponibles",
+          "params": {
+            "disponible": 10,
+            "sku": "CAF-001"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "unidades": 2
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer eyJhbGciOiJSUzI1NiJ9.e30.firma"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer [A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/v1/existencias/CAF-001/reservas"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "disponible": 8,
+            "reserva_id": "5b0c6a8e-3f1d-4c2a-9e7b-2d4f6a8c0e11"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.disponible": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.reserva_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12})$"
+                }
+              ]
+            }
+          }
+        },
+        "status": 201
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "una reserva que no alcanza",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "el SKU tiene unidades disponibles",
+          "params": {
+            "disponible": 1,
+            "sku": "CAF-001"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "unidades": 5
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer eyJhbGciOiJSUzI1NiJ9.e30.firma"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer [A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/v1/existencias/CAF-001/reservas"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "detail": "Stock insuficiente para CAF-001",
+            "disponible": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.detail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.disponible": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactRust": {
+      "ffi": "0.5.13",
+      "models": "1.3.18"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "ms-inventario"
+  }
+}
