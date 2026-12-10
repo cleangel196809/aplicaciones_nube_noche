@@ -1,35 +1,139 @@
-﻿version: '3.8'
-
 services:
   consul:
     image: hashicorp/consul:1.21
-    container_name: consul
+    command: [agent, -dev, -client=0.0.0.0]
     ports:
-      - '8500:8500'
-      - '8600:53/udp'
-    command: agent -dev -client=0.0.0.0
+      - "127.0.0.1:8500:8500"
+      - "127.0.0.1:8600:53/udp"
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:8500/v1/status/leader']
+      test: [CMD, consul, members]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
+
+  catalogo-db:
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_DB: catalogo
+      POSTGRES_USER: catalogo
+      POSTGRES_PASSWORD_FILE: /run/secrets/catalogo_db_password
+    secrets:
+      - catalogo_db_password
+    volumes:
+      - catalogo-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, catalogo, -d, catalogo]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 
   ms-catalogo:
+    image: mercadoandino/ms-catalogo:1.0.0
     build: ./servicios/ms-catalogo
-    container_name: ms-catalogo
-    ports:
-      - '8001:8001'
     environment:
-      - CONSUL_URL=http://consul:8500
-      - NOMBRE_SERVICIO=ms-catalogo
-      - HOST_ANUNCIADO=ms-catalogo
-      - PUERTO_SERVICIO=8001
-      - CATALOGO_CARGAR_DATOS_EJEMPLO=true
+      CATALOGO_ENTORNO: dev
+      CATALOGO_TIPO_REPOSITORIO: sql
+      CATALOGO_SEGURIDAD_ACTIVA: "true"
+      CATALOGO_CONSUL_URL: http://consul:8500
+      CATALOGO_HOST_ANUNCIADO: ms-catalogo
+      CATALOGO_URL_BD: ${CATALOGO_URL_BD:?Defina la URL privada de PostgreSQL}
+      CATALOGO_OTLP_ENDPOINT: ${CATALOGO_OTLP_ENDPOINT:-}
+      CATALOGO_EMISOR: ${CATALOGO_EMISOR:-http://localhost:8090/realms/mercadoandino}
+      CATALOGO_JWKS_URL: ${CATALOGO_JWKS_URL:-http://localhost:8090/realms/mercadoandino/protocol/openid-connect/certs}
+    ports:
+      - "127.0.0.1:8001:8001"
     depends_on:
+      catalogo-db:
+        condition: service_healthy
       consul:
         condition: service_healthy
+
+  ms-pagos:
+    build: ./servicios/ms-pagos
+    profiles: [equipo]
+    environment:
+      PAGOS_ENTORNO: dev
+      PAGOS_URL_CATALOGO: http://ms-catalogo:8001/api/v1
+      PAGOS_URL_INVENTARIO: http://ms-inventario:8002/api/v1
+    depends_on:
+      ms-catalogo:
+        condition: service_healthy
     healthcheck:
-      test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://localhost:8001/health")']
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8004/health', timeout=2)"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
+
+  ms-confiabilidad:
+    build: ./servicios/ms-confiabilidad
+    profiles: [equipo]
+    environment:
+      CONFIABILIDAD_ENTORNO: dev
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8005/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    profiles: [observabilidad]
+    command: [--config=/etc/otel/collector.yaml]
+    volumes:
+      - ./plataforma/observabilidad/collector-compose.yaml:/etc/otel/collector.yaml:ro
+    depends_on: [tempo, loki]
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    profiles: [observabilidad]
+    command: [-config.file=/etc/tempo/tempo.yaml]
+    volumes:
+      - ./k8s/observabilidad/tempo-config.yaml:/etc/tempo/tempo.yaml:ro
+    tmpfs:
+      - /var/tempo:uid=10001,gid=10001
+
+  loki:
+    image: grafana/loki:3.2.1
+    profiles: [observabilidad]
+    command: [-config.file=/etc/p3/loki.yaml]
+    volumes:
+      - ./k8s/observabilidad/loki-config.yaml:/etc/p3/loki.yaml:ro
+    tmpfs:
+      - /var/loki:uid=10001,gid=10001
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: [observabilidad]
+    command:
+      - --config.file=/etc/p3/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1d
+    volumes:
+      - ./plataforma/observabilidad/prometheus-compose.yaml:/etc/p3/prometheus.yaml:ro
+    depends_on:
+      ms-catalogo:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: [observabilidad]
+    environment:
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./k8s/observabilidad/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./k8s/observabilidad/grafana-dashboard-provider.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./k8s/observabilidad/grafana-catalogo.json:/etc/grafana/dashboards/catalogo.json:ro
+    depends_on: [prometheus, tempo, loki]
+
+volumes:
+  catalogo-db:
+
+secrets:
+  catalogo_db_password:
+    environment: CATALOGO_DB_PASSWORD

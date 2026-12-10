@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 10s
+scrape_configs:
+  - job_name: mercadoandino
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [mercadoandino]
+    relabel_configs:
+      - action: keep
+        source_labels: [__meta_kubernetes_pod_label_app]
+        regex: 'ms-(catalogo|inventario|pagos|pedidos|confiabilidad)|bff-web'
+      - action: keep
+        source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: http
+      - action: keep
+        source_labels: [__meta_kubernetes_pod_ready]
+        regex: 'true'
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: servicio
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod

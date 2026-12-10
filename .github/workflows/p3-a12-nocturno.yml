@@ -1,0 +1,84 @@
+name: Parcial 3 · A12 integración nocturna
+on:
+  schedule:
+    - cron: '20 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      KUBE_CONTEXT: kind-andino
+      GRUPO_KUSTOMIZE: ${{ vars.P3_GRUPO_KUSTOMIZE }}
+      E2E_ROLLOUT_IMAGE: mercadoandino/ms-catalogo:1.0.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+          version: v0.32.0
+      - name: Crear clúster y desplegar
+        run: |
+          make cluster
+          make desplegar
+      - name: Pruebas del catálogo con recuperación, base y reversión
+        shell: pwsh
+        run: |
+          ./scripts/p3-smoke.ps1 -ProbarRecuperacion -ProbarBase -ProbarRollout -EvidenceDirectory evidencias-p3
+      - name: Esperar a observabilidad
+        run: |
+          for recurso in deployment/cliente-e2e daemonset/otel-collector deployment/tempo deployment/loki deployment/prometheus; do
+            kubectl --context "$KUBE_CONTEXT" -n mercadoandino rollout status "$recurso" --timeout=180s
+          done
+      - name: Verificar catálogo y señales de extremo a extremo
+        run: |
+          mkdir -p evidencias-p3
+          bash scripts/e2e-k8s.sh --catalogo | tee evidencias-p3/e2e-catalogo.txt
+      - uses: astral-sh/setup-uv@v7
+        if: env.GRUPO_KUSTOMIZE != ''
+        with:
+          version: '0.13.13'
+      - name: Medir lecturas del catálogo en kind con Locust
+        if: env.GRUPO_KUSTOMIZE != ''
+        run: |
+          kube=(kubectl --context "$KUBE_CONTEXT" -n mercadoandino)
+          "${kube[@]}" expose deployment ms-catalogo --name=ms-catalogo-carga \
+            --type=NodePort --port=80 --target-port=8001
+          trap '"${kube[@]}" delete service ms-catalogo-carga --ignore-not-found' EXIT
+          node=$(docker inspect andino-control-plane \
+            --format '{{(index .NetworkSettings.Networks "kind").IPAddress}}')
+          port=$("${kube[@]}" get service ms-catalogo-carga -o jsonpath='{.spec.ports[0].nodePort}')
+          host="http://$node:$port"
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-connrefused --max-time 3 \
+            "$host/health/ready" | tee evidencias-p3/locust-health.json
+          uv run --directory servicios/ms-catalogo --locked --python 3.13 locust -f locustfile.py --headless \
+            -u 35 -r 7 -t 45s --host "$host" --only-summary \
+            --csv "$GITHUB_WORKSPACE/evidencias-p3/locust" 2>&1 | tee evidencias-p3/locust.txt
+      - name: Ejecutar las doce verificaciones
+        if: env.GRUPO_KUSTOMIZE != ''
+        env:
+          PASS_CLIENTE: ${{ secrets.P3_PASS_CLIENTE }}
+          E2E_LOCUST_CSV: evidencias-p3/locust_stats.csv
+        run: |
+          mkdir -p evidencias-p3
+          bash scripts/e2e-k8s.sh --completo | tee evidencias-p3/e2e-k8s.txt
+      - name: Guardar diagnóstico del clúster
+        if: always()
+        run: |
+          mkdir -p evidencias-p3
+          kubectl --context "$KUBE_CONTEXT" -n mercadoandino get deploy,pods,svc -o wide > evidencias-p3/kind.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-a12
+          path: evidencias-p3/

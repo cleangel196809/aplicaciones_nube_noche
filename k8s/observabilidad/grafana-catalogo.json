@@ -1,0 +1,27 @@
+{
+  "uid": "mercadoandino-catalogo",
+  "title": "MercadoAndino — Catálogo",
+  "schemaVersion": 39,
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "title": "Consultas por segundo", "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(rate(catalogo_consulta_duracion_segundos_count[1m]))"}]
+    },
+    {
+      "id": 2, "title": "Latencia p95 de lectura", "type": "timeseries",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(catalogo_consulta_duracion_segundos_bucket[1m])))"}]
+    },
+    {
+      "id": 3, "title": "Registros del catálogo", "type": "logs",
+      "gridPos": {"x": 0, "y": 8, "w": 24, "h": 10},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"refId": "A", "expr": "{k8s_namespace_name=\"mercadoandino\"} |= \"ms-catalogo\""}]
+    }
+  ]
+}

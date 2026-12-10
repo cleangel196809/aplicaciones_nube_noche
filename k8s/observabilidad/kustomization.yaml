@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mercadoandino
+resources:
+  - collector.yaml
+  - servicios.yaml
+  - cliente-e2e.yaml
+configMapGenerator:
+  - name: otel-collector
+    files: [collector-config.yaml]
+  - name: prometheus
+    files:
+      - prometheus.yaml=prometheus-config.yaml
+  - name: tempo
+    files:
+      - tempo.yaml=tempo-config.yaml
+  - name: loki
+    files:
+      - loki.yaml=loki-config.yaml
+  - name: grafana-datasources
+    files:
+      - datasources.yaml=grafana-datasources.yaml
+  - name: grafana-dashboard-provider
+    files:
+      - dashboards.yaml=grafana-dashboard-provider.yaml
+  - name: grafana-dashboards
+    files:
+      - catalogo.json=grafana-catalogo.json

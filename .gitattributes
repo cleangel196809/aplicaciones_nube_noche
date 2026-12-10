@@ -1,0 +1,2 @@
+Makefile text eol=lf
+scripts/e2e-k8s.sh text eol=lf
