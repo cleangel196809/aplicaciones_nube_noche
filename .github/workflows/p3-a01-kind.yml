@@ -1,0 +1,111 @@
+name: Parcial 3 · A01 en kind
+
+on:
+  push:
+    branches: ['feat/p3-A01-*']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'servicios/ms-catalogo/**'
+      - 'k8s/**'
+      - 'scripts/p3-*.ps1'
+      - '.github/workflows/p3-a01-kind.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  KUBE_CONTEXT: kind-andino
+  NAMESPACE: mercadoandino
+  EVIDENCIAS: evidencias-a01-kind
+
+jobs:
+  catalogo-kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+          version: v0.32.0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.13'
+
+      - name: Preparar kubectl y registrar versiones
+        run: |
+          mkdir -p "$EVIDENCIAS" "$RUNNER_TEMP/p3-bin"
+          base=https://dl.k8s.io/release/v1.36.1/bin/linux/amd64
+          curl -fsSL "$base/kubectl" -o "$RUNNER_TEMP/p3-bin/kubectl"
+          hash=$(curl -fsSL "$base/kubectl.sha256")
+          echo "$hash  $RUNNER_TEMP/p3-bin/kubectl" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/p3-bin/kubectl"
+          echo "$RUNNER_TEMP/p3-bin" >> "$GITHUB_PATH"
+          {
+            git rev-parse HEAD
+            kind version
+            docker version --format '{{.Server.Version}}'
+            "$RUNNER_TEMP/p3-bin/kubectl" version --client
+          } | tee "$EVIDENCIAS/versiones.txt"
+
+      - name: Construir y comprobar la imagen
+        run: |
+          imagen="mercadoandino/ms-catalogo:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$imagen" servicios/ms-catalogo
+          docker image inspect "$imagen" --format '{{.Id}} {{.Size}} bytes' \
+            | tee "$EVIDENCIAS/imagen.txt"
+          docker history "$imagen" | tee "$EVIDENCIAS/capas.txt"
+          uid=$(docker run --rm "$imagen" id -u)
+          echo "$uid" | tee "$EVIDENCIAS/uid.txt"
+          test "$uid" = 10001
+          test "$(docker image inspect "$imagen" --format '{{.Size}}')" -lt 250000000
+
+      - name: Desplegar catálogo y PostgreSQL
+        run: |
+          pwsh -NoProfile -File scripts/p3-kind.ps1 -Action Cluster
+          pwsh -NoProfile -File scripts/p3-kind.ps1 -Action Deploy \
+            -Image "mercadoandino/ms-catalogo:$GITHUB_SHA"
+
+      - name: Comprobar sondas, recuperación y reversión con tráfico
+        shell: pwsh
+        run: |
+          ./scripts/p3-smoke.ps1 -ProbarRecuperacion -ProbarBase -ProbarRollout -EvidenceDirectory $env:EVIDENCIAS
+
+      - name: Medir el Service de catálogo con Locust
+        run: |
+          kubectl --context "$KUBE_CONTEXT" -n "$NAMESPACE" expose deployment ms-catalogo \
+            --name=ms-catalogo-carga --type=NodePort --port=80 --target-port=8001
+          node=$(docker inspect andino-control-plane \
+            --format '{{(index .NetworkSettings.Networks "kind").IPAddress}}')
+          port=$(kubectl --context "$KUBE_CONTEXT" -n "$NAMESPACE" get service ms-catalogo-carga \
+            -o jsonpath='{.spec.ports[0].nodePort}')
+          host="http://$node:$port"
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-connrefused --max-time 3 \
+            "$host/health/ready" | tee "$EVIDENCIAS/locust-health.json"
+          uv sync --directory servicios/ms-catalogo --locked --python 3.13
+          uv run --directory servicios/ms-catalogo --locked locust -f locustfile.py --headless \
+            -u 50 -r 10 -t 60s --host "$host" --only-summary \
+            --csv "$GITHUB_WORKSPACE/$EVIDENCIAS/locust" 2>&1 | tee "$EVIDENCIAS/locust.txt"
+
+      - name: Guardar estado final del clúster
+        if: always()
+        run: |
+          mkdir -p "$EVIDENCIAS"
+          kubectl --context "$KUBE_CONTEXT" -n "$NAMESPACE" get deploy,pods,svc,endpointslice,pvc -o wide \
+            > "$EVIDENCIAS/kubectl-final.txt" 2>&1 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a01-kind-${{ github.sha }}
+          path: evidencias-a01-kind/
+          if-no-files-found: warn

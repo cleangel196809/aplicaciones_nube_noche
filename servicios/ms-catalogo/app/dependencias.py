@@ -1,21 +1,51 @@
+from collections.abc import Callable
 from typing import Annotated
-from fastapi import Depends, Request
-from app.config import Configuracion, get_configuracion
-from app.repositorios.base import RepositorioProductos
-from app.servicios.catalogo import ServicioCatalogo
 
-ConfigDep = Annotated[Configuracion, Depends(get_configuracion)]
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.config import get_configuracion
+from app.seguridad import Usuario, verificar_token
 
-def get_repositorio(request: Request) -> RepositorioProductos:
-    return request.app.state.repositorio
+esquema = HTTPBearer(auto_error=False)
+Credenciales = Annotated[HTTPAuthorizationCredentials | None, Depends(esquema)]
 
-
-RepoDep = Annotated[RepositorioProductos, Depends(get_repositorio)]
-
-
-def get_servicio_catalogo(repo: RepoDep, config: ConfigDep) -> ServicioCatalogo:
-    return ServicioCatalogo(repositorio=repo, max_pagina=config.pagina_tamano_maximo)
+_ANONIMO = Usuario("anonimo", "local", frozenset({"*"}))
 
 
-ServicioCatalogoDep = Annotated[ServicioCatalogo, Depends(get_servicio_catalogo)]
+def usuario_actual(cred: Credenciales) -> Usuario:
+    if not get_configuracion().seguridad_activa:
+        return _ANONIMO
+    if cred is None:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Falta la cabecera Authorization: Bearer",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        return verificar_token(cred.credentials)
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            f"Token invalido: {type(exc).__name__}",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        ) from exc
+
+
+UsuarioActual = Annotated[Usuario, Depends(usuario_actual)]
+
+
+def requiere_ambito(ambito: str) -> Callable[..., Usuario]:
+    def verificador(usuario: UsuarioActual) -> Usuario:
+        if "*" not in usuario.ambitos and ambito not in usuario.ambitos:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, f"Se requiere el ambito {ambito}"
+            )
+        return usuario
+
+    return verificador
+
+
+Escritura = Annotated[Usuario, Depends(requiere_ambito("catalogo:escribir"))]
+Eliminacion = Annotated[Usuario, Depends(requiere_ambito("catalogo:eliminar"))]

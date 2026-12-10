@@ -1,23 +1,26 @@
-class ErrorDominio(Exception):
-    def __init__(self, mensaje: str) -> None:
-        self.mensaje = mensaje
-        super().__init__(mensaje)
-
-
-class ProductoNoEncontrado(ErrorDominio):
+class ProductoNoEncontrado(Exception):
     def __init__(self, sku: str) -> None:
+        super().__init__(f"El producto con SKU '{sku}' no existe en ms-catalogo")
         self.sku = sku
-        super().__init__(f"No existe el producto con SKU {sku}")
 
 
-class ProductoDuplicado(ErrorDominio):
+class ProductoDuplicado(Exception):
     def __init__(self, sku: str) -> None:
+        super().__init__(f"Ya existe un producto con el SKU '{sku}'")
         self.sku = sku
-        super().__init__(f"Ya existe el producto con SKU {sku}")
 
 
-class LimitePaginaExcedido(ErrorDominio):
-    def __init__(self, limite: int, maximo: int) -> None:
-        self.limite = limite
-        self.maximo = maximo
-        super().__init__(f"El limite {limite} supera pagina_tamano_maximo ({maximo})")
+class ProductoYaActivo(Exception):
+    def __init__(self, sku: str) -> None:
+        super().__init__(f"El producto '{sku}' ya se encuentra activo")
+        self.sku = sku
+
+
+class FiltroInvalido(Exception):
+    pass
+
+
+class SistemaSaturado(Exception):
+    def __init__(self, reintentar_en: int = 1) -> None:
+        super().__init__("Servicio saturado, intente de nuevo")
+        self.reintentar_en = reintentar_en

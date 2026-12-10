@@ -1,0 +1,103 @@
+name: Parcial 3 · A01
+on:
+  push:
+    branches: [main, 'feat/p3-A01-*']
+    paths: ['servicios/ms-catalogo/**', '.github/workflows/p3-a01-calidad.yml']
+  pull_request:
+    paths: ['servicios/ms-catalogo/**', '.github/workflows/p3-a01-calidad.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: servicios/ms-catalogo
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.13'
+      - run: uv sync --locked --python 3.13
+      - run: uv run --locked ruff check app tests locustfile.py
+      - run: uv run --locked ruff format --check app tests locustfile.py
+      - run: uv run --locked mypy app
+      - run: uv run --locked bandit -r app
+      - name: Auditar dependencias de ejecución
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt -o runtime.txt
+          uv run --locked pip-audit --require-hashes -r runtime.txt
+      - name: Pruebas en orden de colección
+        run: |
+          uv run --locked pytest -q -p no:randomly --cov=app --cov-branch --cov-fail-under=80 --cov-report=term --cov-report=json:cobertura.json
+          uv run --locked python -c 'import json; t = json.load(open("cobertura.json"))["totals"]; assert t["covered_branches"] / t["num_branches"] >= 0.8, t'
+      - name: Pruebas aleatorias
+        run: uv run --locked pytest -q -p randomly --randomly-seed=312
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura-a01
+          path: servicios/ms-catalogo/cobertura.json
+
+  imagen:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: verificar
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Construir y verificar imagen
+        run: |
+          mkdir -p evidencias-p3
+          imagen="mercadoandino/ms-catalogo:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$imagen" servicios/ms-catalogo
+          docker image ls "$imagen" | tee evidencias-p3/docker-image.txt
+          docker history "$imagen" | tee evidencias-p3/docker-history.txt
+          uid=$(docker run --rm "$imagen" id -u)
+          echo "$uid" | tee evidencias-p3/uid.txt
+          test "$uid" = 10001
+          test "$(docker image inspect "$imagen" --format '{{.Size}}')" -lt 250000000
+          docker save "$imagen" -o "$RUNNER_TEMP/catalogo.tar"
+      - name: Escanear con Trivy
+        run: |
+          version=0.77.0
+          release="https://github.com/aquasecurity/trivy/releases/download/v$version"
+          asset="trivy_${version}_Linux-64bit.tar.gz"
+          mkdir -p "$RUNNER_TEMP/trivy"
+          (
+            cd "$RUNNER_TEMP/trivy"
+            curl -fsSLO "$release/$asset"
+            curl -fsSLO "$release/trivy_${version}_checksums.txt"
+            awk -v f="$asset" '$2==f || $2=="*" f' "trivy_${version}_checksums.txt" > checksum
+            sha256sum --check --strict checksum
+            tar -xzf "$asset" trivy
+          )
+          "$RUNNER_TEMP/trivy/trivy" image --input "$RUNNER_TEMP/catalogo.tar" \
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 | tee evidencias-p3/trivy.txt
+      - name: Publicar en GHCR al integrar a main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          imagen="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ms-catalogo:$GITHUB_SHA"
+          docker tag "mercadoandino/ms-catalogo:$GITHUB_SHA" "$imagen"
+          docker push "$imagen"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imagen-a01
+          path: evidencias-p3/

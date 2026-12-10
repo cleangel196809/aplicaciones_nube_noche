@@ -1,49 +1,81 @@
-from app.errores import LimitePaginaExcedido, ProductoDuplicado, ProductoNoEncontrado
-from app.esquemas import Producto, ProductoActualizar, ProductoCrear
-from app.repositorios.base import RepositorioProductos
+import time
+
+from opentelemetry import trace
+
+from app.errores import FiltroInvalido
+from app.esquemas import ProductoActualizar, ProductoCrear, ProductoReemplazar
+from app.metricas import (
+    catalogo_consulta_duracion_segundos,
+    catalogo_productos_activos,
+    catalogo_productos_creados_total,
+)
+from app.repositorios.sql import RepositorioCatalogo
+
+tracer = trace.get_tracer("mercadoandino.ms-catalogo")
 
 
 class ServicioCatalogo:
-    def __init__(self, repositorio: RepositorioProductos, max_pagina: int = 50) -> None:
-        self._repo = repositorio
-        self._max_pagina = max_pagina
+    def __init__(self, repo: RepositorioCatalogo, maximo: int) -> None:
+        self._repo = repo
+        self._maximo = maximo
+        catalogo_productos_activos.set(self._repo.contar_activos())
 
-    def listar(self, categoria: str | None = None, limite: int = 20) -> list[Producto]:
-        if limite > self._max_pagina:
-            raise LimitePaginaExcedido(limite=limite, maximo=self._max_pagina)
-        return self._repo.listar(categoria=categoria, limite=limite)
+    def ping(self) -> None:
+        self._repo.ping()
 
-    def obtener(self, sku: str) -> Producto:
-        producto = self._repo.obtener(sku)
-        if producto is None:
-            raise ProductoNoEncontrado(sku)
-        return producto
-
-    def crear(self, datos: ProductoCrear) -> Producto:
-        if self._repo.obtener(datos.sku) is not None:
-            raise ProductoDuplicado(datos.sku)
-        entidad = Producto(
-            sku=datos.sku,
-            nombre=datos.nombre,
-            descripcion=datos.descripcion,
-            categoria=datos.categoria,
-            precio=datos.precio,
-            activo=True,
+    def listar(
+        self,
+        categoria,
+        q,
+        precio_min,
+        precio_max,
+        incluir_inactivos,
+        limite,
+        desplazamiento,
+    ):
+        if (
+            precio_min is not None
+            and precio_max is not None
+            and precio_min > precio_max
+        ):
+            raise FiltroInvalido("precio_min no puede ser mayor que precio_max")
+        if limite > self._maximo:
+            raise FiltroInvalido(f"limite supera el maximo permitido ({self._maximo})")
+        inicio = time.perf_counter()
+        resultado = self._repo.listar(
+            categoria,
+            q,
+            precio_min,
+            precio_max,
+            incluir_inactivos,
+            limite,
+            desplazamiento,
         )
-        return self._repo.guardar(entidad)
+        catalogo_consulta_duracion_segundos.observe(time.perf_counter() - inicio)
+        return resultado
 
-    def reemplazar(self, sku: str, datos: ProductoActualizar) -> Producto:
-        self.obtener(sku)
-        entidad = Producto(
-            sku=sku,
-            nombre=datos.nombre,
-            descripcion=datos.descripcion,
-            categoria=datos.categoria,
-            precio=datos.precio,
-            activo=datos.activo,
-        )
-        return self._repo.guardar(entidad)
+    def obtener(self, sku: str):
+        return self._repo.obtener(sku)
+
+    def crear(self, datos: ProductoCrear):
+        with tracer.start_as_current_span("catalogo.crear") as span:
+            span.set_attribute("catalogo.categoria", datos.categoria)
+            producto = self._repo.crear(datos.model_dump())
+            catalogo_productos_creados_total.labels(categoria=producto.categoria).inc()
+            catalogo_productos_activos.set(self._repo.contar_activos())
+            return producto
+
+    def reemplazar(self, sku: str, datos: ProductoReemplazar):
+        return self._repo.reemplazar(sku, datos.model_dump())
+
+    def actualizar(self, sku: str, datos: ProductoActualizar):
+        return self._repo.actualizar(sku, datos.model_dump(exclude_unset=True))
 
     def eliminar(self, sku: str) -> None:
-        if not self._repo.eliminar(sku):
-            raise ProductoNoEncontrado(sku)
+        self._repo.desactivar(sku)
+        catalogo_productos_activos.set(self._repo.contar_activos())
+
+    def restaurar(self, sku: str):
+        producto = self._repo.restaurar(sku)
+        catalogo_productos_activos.set(self._repo.contar_activos())
+        return producto

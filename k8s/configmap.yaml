@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-catalogo-config
+  namespace: mercadoandino
+data:
+  CATALOGO_ENTORNO: dev
+  CATALOGO_TIPO_REPOSITORIO: sql
+  CATALOGO_SEGURIDAD_ACTIVA: "true"
+  CATALOGO_NIVEL_LOG: INFO
+  CATALOGO_MAMPARO_MAX_CONCURRENTES: "20"
+  CATALOGO_OTLP_ENDPOINT: http://otel-collector:4317
+  CATALOGO_EMISOR: http://keycloak:8080/realms/mercadoandino
+  CATALOGO_JWKS_URL: http://keycloak:8080/realms/mercadoandino/protocol/openid-connect/certs

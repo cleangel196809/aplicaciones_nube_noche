@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogo-db
+  namespace: mercadoandino
+spec:
+  selector:
+    app.kubernetes.io/name: catalogo-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catalogo-db
+  namespace: mercadoandino
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalogo-db
+  namespace: mercadoandino
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalogo-db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: catalogo-db
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: catalogo
+            - name: POSTGRES_USER
+              value: catalogo
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ms-catalogo-secret
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe:
+            exec:
+              command: [pg_isready, -h, "127.0.0.1", -U, catalogo, -d, catalogo]
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, "127.0.0.1", -U, catalogo, -d, catalogo]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: [pg_isready, -h, "127.0.0.1", -U, catalogo, -d, catalogo]
+            periodSeconds: 10
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: catalogo-db
