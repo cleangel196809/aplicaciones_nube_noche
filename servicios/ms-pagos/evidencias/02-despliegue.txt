@@ -1,0 +1,44 @@
+
+$ k get deploy,statefulset,pods,svc,pdb -o wide
+NAME                             READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                              SELECTOR
+deployment.apps/emisor-pruebas   1/1     1            1           20s   simulador    mercadoandino/pruebas-pagos:1.0.0   app=emisor-pruebas
+deployment.apps/ms-catalogo      1/1     1            1           20s   simulador    mercadoandino/pruebas-pagos:1.0.0   app=ms-catalogo
+deployment.apps/ms-inventario    1/1     1            1           20s   simulador    mercadoandino/pruebas-pagos:1.0.0   app=ms-inventario
+deployment.apps/ms-pagos         3/3     3            3           20s   api          mercadoandino/ms-pagos:1.0.0        app=ms-pagos
+
+NAME                        READY   AGE   CONTAINERS   IMAGES
+statefulset.apps/pagos-db   1/1     35s   postgres     postgres:17-alpine
+
+NAME                                 READY   STATUS    RESTARTS   AGE   IP            NODE                   NOMINATED NODE   READINESS GATES
+pod/emisor-pruebas-d68d458c4-rkrwc   1/1     Running   0          20s   10.244.0.9    andino-control-plane   <none>           <none>
+pod/ms-catalogo-6685dc7b-7d2zm       1/1     Running   0          20s   10.244.0.7    andino-control-plane   <none>           <none>
+pod/ms-inventario-5968c67bd6-2s8wj   1/1     Running   0          20s   10.244.0.8    andino-control-plane   <none>           <none>
+pod/ms-pagos-d8d5d8c46-4prqx         1/1     Running   0          20s   10.244.0.10   andino-control-plane   <none>           <none>
+pod/ms-pagos-d8d5d8c46-fn49r         1/1     Running   0          20s   10.244.0.11   andino-control-plane   <none>           <none>
+pod/ms-pagos-d8d5d8c46-grnmc         1/1     Running   0          20s   10.244.0.12   andino-control-plane   <none>           <none>
+pod/pagos-db-0                       1/1     Running   0          35s   10.244.0.6    andino-control-plane   <none>           <none>
+
+NAME                     TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/emisor-pruebas   ClusterIP   10.96.43.121    <none>        80/TCP     20s   app=emisor-pruebas
+service/ms-catalogo      ClusterIP   10.96.247.42    <none>        80/TCP     20s   app=ms-catalogo
+service/ms-inventario    ClusterIP   10.96.5.180     <none>        80/TCP     20s   app=ms-inventario
+service/ms-pagos         ClusterIP   10.96.233.178   <none>        80/TCP     20s   app=ms-pagos
+service/pagos-db         ClusterIP   None            <none>        5432/TCP   35s   app=pagos-db
+
+NAME                                  MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/ms-pagos   2               N/A               1                     20s
+
+$ k get endpoints ms-pagos
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME       ENDPOINTS                                            AGE
+ms-pagos   10.244.0.10:8004,10.244.0.11:8004,10.244.0.12:8004   20s
+
+$ sondas declaradas
+startup=/health/live liveness=/health/live readiness=/health/ready
+requests={"cpu":"100m","memory":"128Mi"} limits={"cpu":"500m","memory":"256Mi"}
+terminationGracePeriodSeconds=30 strategy={"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}
+
+$ DNS interno: un pod resuelve ms-pagos y ms-inventario por nombre
+ms-pagos -> 10.96.233.178
+ms-inventario -> 10.96.5.180
+pagos-db -> 10.244.0.6

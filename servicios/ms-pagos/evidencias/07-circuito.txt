@@ -1,0 +1,22 @@
+Cada réplica tiene su propio circuito: se mide el pod ms-pagos-d8d5d8c46-58q6f (10.244.0.21).
+
+$ k scale deploy/ms-inventario --replicas=0
+deployment.apps/ms-inventario scaled
+
+$ k exec deploy/emisor-pruebas -- python /pruebas/sonda_circuito.py --url http://10.244.0.21:8004 --intentos 8
+intento 1: HTTP 503 en 2.807 s · ms-inventario no disponible · Retry-After=5
+intento 2: HTTP 503 en 0.805 s · ms-inventario no disponible · Retry-After=5
+intento 3: HTTP 503 en 0.777 s · ms-inventario no disponible · Retry-After=5
+intento 4: HTTP 503 en 2.966 s · ms-inventario no disponible · Retry-After=5
+intento 5: HTTP 503 en 3.010 s · ms-inventario no disponible · Retry-After=5
+intento 6: HTTP 503 en 2.917 s · ms-inventario no disponible · Retry-After=5
+intento 7: HTTP 503 en 2.879 s · ms-inventario no disponible · Retry-After=5
+intento 8: HTTP 503 en 2.880 s · ms-inventario no disponible · Retry-After=5
+
+$ k scale deploy/ms-inventario --replicas=1
+deployment.apps/ms-inventario scaled
+Se espera PAGOS_BREAKER_RESET_SEGUNDOS (15 s) para que el circuito pase a semiabierto...
+
+$ k exec deploy/emisor-pruebas -- python /pruebas/sonda_circuito.py --url http://10.244.0.21:8004 --intentos 2
+intento 1: HTTP 201 en 0.014 s · AUTORIZADA · Retry-After=None
+intento 2: HTTP 201 en 0.070 s · AUTORIZADA · Retry-After=None

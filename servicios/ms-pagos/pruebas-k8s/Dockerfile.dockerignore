@@ -1,0 +1,5 @@
+# Contexto de la imagen de PRUEBAS: solo los simuladores, la sonda y el locustfile.
+*
+!pruebas-k8s/simuladores.py
+!pruebas-k8s/sonda_circuito.py
+!carga/locustfile.py

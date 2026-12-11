@@ -1,0 +1,31 @@
+Base caída: los pods deben quedar NotReady (fuera del Service) SIN reiniciarse,
+porque liveness no consulta la base.
+
+$ k get pods -l app=ms-pagos -o custom-columns=POD:.metadata.name,LISTO:.status.containerStatuses[0].ready,REINICIOS:.status.containerStatuses[0].restartCount
+POD                        LISTO   REINICIOS
+ms-pagos-d8d5d8c46-58q6f   true    0
+ms-pagos-d8d5d8c46-k2zzh   true    0
+ms-pagos-d8d5d8c46-qm7vx   true    0
+
+$ k scale statefulset/pagos-db --replicas=0
+statefulset.apps/pagos-db scaled
+
+$ k get pods -l app=ms-pagos -o custom-columns=POD:.metadata.name,LISTO:.status.containerStatuses[0].ready,REINICIOS:.status.containerStatuses[0].restartCount
+POD                        LISTO   REINICIOS
+ms-pagos-d8d5d8c46-58q6f   false   0
+ms-pagos-d8d5d8c46-k2zzh   false   0
+ms-pagos-d8d5d8c46-qm7vx   false   0
+
+$ k get endpoints ms-pagos
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME       ENDPOINTS   AGE
+ms-pagos               8m39s
+
+$ k scale statefulset/pagos-db --replicas=1
+statefulset.apps/pagos-db scaled
+
+$ k get pods -l app=ms-pagos -o custom-columns=POD:.metadata.name,LISTO:.status.containerStatuses[0].ready,REINICIOS:.status.containerStatuses[0].restartCount
+POD                        LISTO   REINICIOS
+ms-pagos-d8d5d8c46-58q6f   true    0
+ms-pagos-d8d5d8c46-k2zzh   true    0
+ms-pagos-d8d5d8c46-qm7vx   true    0

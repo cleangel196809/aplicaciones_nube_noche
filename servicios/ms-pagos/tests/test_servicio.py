@@ -46,6 +46,8 @@ async def test_stock_insuficiente():
 
 async def test_monto_igual_al_maximo_se_autoriza_y_mayor_se_rechaza():
     s = servicio(disponible=1000, maximo="1.00")
-    assert (await s.autorizar(SolicitudAutorizacion("ABC-1", 10, "pse"))).autorizacion.total == Decimal("1.00")
+    assert (
+        await s.autorizar(SolicitudAutorizacion("ABC-1", 10, "pse"))
+    ).autorizacion.total == Decimal("1.00")
     with pytest.raises(PagoRechazado):
         await s.autorizar(SolicitudAutorizacion("ABC-1", 11, "pse"))

@@ -1,0 +1,9 @@
+# Un mantenimiento del nodo (kubectl drain) nunca deja menos de 2 réplicas de pagos.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ms-pagos
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: ms-pagos}

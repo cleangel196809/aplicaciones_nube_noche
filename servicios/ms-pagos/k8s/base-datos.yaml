@@ -1,0 +1,59 @@
+# PostgreSQL propio de ms-pagos (una base por servicio, ADR-004). Las 3 réplicas
+# comparten esta base: así la Idempotency-Key reservada en un pod la ve cualquier otro.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pagos-db
+  labels: {app: pagos-db}
+spec:
+  clusterIP: None
+  selector: {app: pagos-db}
+  ports:
+    - {name: postgres, port: 5432}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pagos-db
+  labels: {app: pagos-db}
+spec:
+  serviceName: pagos-db
+  replicas: 1
+  selector:
+    matchLabels: {app: pagos-db}
+  template:
+    metadata:
+      labels: {app: pagos-db}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70         # usuario postgres de la imagen alpine
+        fsGroup: 70
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - {name: postgres, containerPort: 5432}
+          env:
+            - {name: POSTGRES_DB, value: pagos}
+            - {name: POSTGRES_USER, value: pagos}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: pagos-db-secret, key: POSTGRES_PASSWORD}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "pagos", "-d", "pagos"]}
+            periodSeconds: 5
+          livenessProbe:
+            exec: {command: ["pg_isready", "-U", "pagos", "-d", "pagos"]}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: datos, mountPath: /var/lib/postgresql/data}
+  volumeClaimTemplates:
+    - metadata: {name: datos}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: {requests: {storage: 1Gi}}

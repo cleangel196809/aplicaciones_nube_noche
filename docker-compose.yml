@@ -1,4 +1,4 @@
-﻿version: '3.8'
+version: '3.8'
 
 services:
   consul:
@@ -33,3 +33,43 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  # --- ms-pagos (A03) y su base propia (ADR-004) -----------------------------------
+  # La contraseña sale de .env (no versionado): PAGOS_DB_CLAVE=<algo aleatorio>
+  pagos-db:
+    image: postgres:17-alpine
+    environment:
+      - POSTGRES_DB=pagos
+      - POSTGRES_USER=pagos
+      - POSTGRES_PASSWORD=${PAGOS_DB_CLAVE:?defina PAGOS_DB_CLAVE en .env}
+    volumes:
+      - pagos-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'pagos', '-d', 'pagos']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ms-pagos:
+    build: ./servicios/ms-pagos
+    image: mercadoandino/ms-pagos:1.0.0
+    ports:
+      - '8004:8004'
+    environment:
+      - PUERTO_SERVICIO=8004
+      - PAGOS_ENTORNO=local
+      - PAGOS_SEGURIDAD_ACTIVA=false
+      - PAGOS_URL_BD=postgresql+psycopg://pagos:${PAGOS_DB_CLAVE}@pagos-db:5432/pagos
+      - PAGOS_URL_CATALOGO=http://ms-catalogo:8001/api/v1
+      - PAGOS_URL_INVENTARIO=http://ms-inventario:8002/api/v1
+      - CONSUL_URL=http://consul:8500
+      - HOST_ANUNCIADO=ms-pagos
+    depends_on:
+      pagos-db:
+        condition: service_healthy
+      ms-catalogo:
+        condition: service_healthy
+    # La comprobación de salud viene en la imagen (HEALTHCHECK sobre /health/live).
+
+volumes:
+  pagos-datos:

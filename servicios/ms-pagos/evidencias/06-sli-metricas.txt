@@ -1,0 +1,6 @@
+SLI calculado con la misma fórmula de las consultas PromQL de docs/SLO.md,
+sumando el /metrics de las 3 réplicas tras todas las cargas anteriores.
+autorizaciones medidas: 29754
+SLI latencia  = 29731/29754 = 99.923 % bajo 300 ms (objetivo 95 %)
+SLI disponib. = 69155/69155 = 100.000 % sin 5xx (objetivo 99,8 %)
+Nota: incluye la carga del rollout/undo, la del caos y la de Locust.

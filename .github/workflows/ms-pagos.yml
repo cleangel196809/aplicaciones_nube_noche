@@ -1,0 +1,123 @@
+# ms-pagos (A03) · Proyecto final: verificar -> construir y escanear -> publicar por SHA -> kind.
+# Corre solo cuando cambia servicios/ms-pagos/ o este archivo.
+name: ms-pagos
+
+on:
+  push:
+    branches: [main, "feat/p3-A03-ms-pagos"]
+    paths: ["servicios/ms-pagos/**", ".github/workflows/ms-pagos.yml"]
+  pull_request:
+    paths: ["servicios/ms-pagos/**", ".github/workflows/ms-pagos.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: servicios/ms-pagos
+
+env:
+  IMAGEN: mercadoandino/ms-pagos
+
+jobs:
+  verificar:
+    name: Calidad y pruebas
+    runs-on: ubuntu-24.04
+    # PostgreSQL real para la prueba de idempotencia entre réplicas (como en kind).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pagos
+          POSTGRES_HOST_AUTH_METHOD: trust   # contenedor efímero de CI: sin contraseña que versionar
+          POSTGRES_DB: pagos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pagos" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PAGOS_PRUEBAS_URL_PG: postgresql+psycopg://pagos@localhost:5432/pagos
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+      - name: ruff (estilo y errores)
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: mypy (tipos)
+        run: uv run mypy app
+      - name: bandit (seguridad del código)
+        run: uv run bandit -q -r app -c pyproject.toml
+      - name: pip-audit (dependencias con CVE)
+        run: uv run pip-audit
+      - name: Pruebas con cobertura de RAMAS >= 80 %
+        run: uv run pytest -q -p no:randomly --cov=app --cov-branch --cov-report=term --cov-report=xml --cov-fail-under=80
+      - name: Determinismo (orden aleatorio)
+        run: uv run pytest -q -p randomly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-ms-pagos
+          path: servicios/ms-pagos/coverage.xml
+
+  imagen:
+    name: Construir, escanear y publicar
+    needs: verificar
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Construir (multietapa)
+        run: docker build --build-arg VERSION=1.0.0 -t $IMAGEN:1.0.0 -t $IMAGEN:${{ github.sha }} .
+      - name: Tamaño < 250 MB y usuario 10001
+        run: |
+          docker image ls $IMAGEN
+          BYTES=$(docker image inspect $IMAGEN:1.0.0 --format '{{.Size}}')
+          echo "tamaño: $((BYTES / 1024 / 1024)) MB"
+          test "$BYTES" -lt $((250 * 1024 * 1024))
+          test "$(docker run --rm --entrypoint id $IMAGEN:1.0.0 -u)" = "10001"
+      - name: trivy (CVE crítica o alta detiene el flujo)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGEN }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Publicar en GHCR etiquetada con el SHA del commit
+        if: github.event_name == 'push'
+        run: |
+          DUENO=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag $IMAGEN:${{ github.sha }} ghcr.io/$DUENO/ms-pagos:${{ github.sha }}
+          docker push ghcr.io/$DUENO/ms-pagos:${{ github.sha }}
+
+  kind:
+    name: Despliegue en kind y evidencias
+    needs: imagen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Instalar kind
+        run: |
+          curl -fsSLo /tmp/kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+          kind version && kubectl version --client
+      - name: make cluster && make desplegar
+        run: make cluster desplegar
+      - name: Imagen 1.0.1 para demostrar rollout y undo
+        run: |
+          make imagen VERSION=1.0.1
+          kind load docker-image mercadoandino/ms-pagos:1.0.1 --name andino
+      - name: Evidencias (rollout/undo con carga, caos, Locust, circuito, readiness)
+        run: make evidencias
+      - name: Mostrar evidencias
+        if: always()
+        run: for f in evidencias/*.txt; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencias-ms-pagos-kind
+          path: servicios/ms-pagos/evidencias/

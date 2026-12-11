@@ -1,5 +1,22 @@
+# Nada de esto debe entrar a la imagen: entornos, pruebas, secretos ni cachés.
 .venv/
 __pycache__/
-.pytest_cache/
+*.pyc
+.git/
+.github/
 tests/
+scripts/
+k8s/
+carga/
+data/
+*.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 .env
+.env.*
+*.md
+Makefile
+docker-compose*.yml

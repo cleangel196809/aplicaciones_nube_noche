@@ -1,0 +1,64 @@
+
+$ k rollout history deploy/ms-pagos
+deployment.apps/ms-pagos 
+REVISION  CHANGE-CAUSE
+1         <none>
+
+
+$ kubectl set image deploy/ms-pagos api=mercadoandino/ms-pagos:1.0.1   (con la carga activa)
+deployment.apps/ms-pagos image updated
+
+$ k rollout status deploy/ms-pagos --timeout=240s
+Waiting for deployment "ms-pagos" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-pagos" rollout to finish: 1 old replicas are pending termination...
+deployment "ms-pagos" successfully rolled out
+duración del rollout: 15 s
+
+$ k get pods -l app=ms-pagos -o custom-columns=POD:.metadata.name,IMAGEN:.spec.containers[0].image,LISTO:.status.containerStatuses[0].ready,REINICIOS:.status.containerStatuses[0].restartCount
+POD                         IMAGEN                         LISTO   REINICIOS
+ms-pagos-5c874454cc-84w6d   mercadoandino/ms-pagos:1.0.1   true    0
+ms-pagos-5c874454cc-k265w   mercadoandino/ms-pagos:1.0.1   true    0
+ms-pagos-5c874454cc-z6944   mercadoandino/ms-pagos:1.0.1   true    0
+ms-pagos-d8d5d8c46-4prqx    mercadoandino/ms-pagos:1.0.0   true    0
+ms-pagos-d8d5d8c46-grnmc    mercadoandino/ms-pagos:1.0.0   true    0
+
+$ kubectl rollout undo deploy/ms-pagos   (con la carga activa)
+Warning: resource deployments/ms-pagos was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/ms-pagos rolled back
+
+$ k rollout status deploy/ms-pagos --timeout=240s
+Waiting for deployment "ms-pagos" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "ms-pagos" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-pagos" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "ms-pagos" rollout to finish: 1 old replicas are pending termination...
+deployment "ms-pagos" successfully rolled out
+duración de la reversión: 13 s
+
+$ k rollout history deploy/ms-pagos
+deployment.apps/ms-pagos 
+REVISION  CHANGE-CAUSE
+2         <none>
+3         <none>
+
+
+$ k get deploy ms-pagos -o jsonpath={.spec.template.spec.containers[0].image}{"\n"}
+mercadoandino/ms-pagos:1.0.0
+Carga de Locust durante set image + rollout undo (30 usuarios, 150 s):
+GET /api/v1/autorizaciones           n=  3457 fallos=   0 p50=    5 ms p95=   13 ms p99=   36 ms
+GET /api/v1/autorizaciones/{id}      n= 10595 fallos=   0 p50=    3 ms p95=   10 ms p99=   27 ms
+POST /api/v1/autorizaciones          n= 10595 fallos=   0 p50=   11 ms p95=   28 ms p99=   67 ms
+Aggregated                           n= 24647 fallos=   0 p50=    7 ms p95=   21 ms p99=   51 ms
+
+TOTAL peticiones=24647 fallos=0 respuestas_5xx=0 p50=7 ms p95=21 ms p99=51 ms
+SLO de latencia (p95 < 300 ms): CUMPLE

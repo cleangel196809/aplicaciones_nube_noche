@@ -1,0 +1,7 @@
+Sin token: HTTP 401 · WWW-Authenticate=*** {"detail":"Falta la cabecera Authorization: Bearer"}
+Token solo pagos:leer: HTTP 403 · WWW-Authenticate=None · {"detail":"Se requiere el ambito pagos:autorizar"}
+Token de ana.cliente con pagos:autorizar: HTTP 201 · WWW-Authenticate=None · {"autorizacion_id":"8c68dbad-85a0-4bf8-bbfe-1c07def6baf1","sku":"CAF-001","unidades":1,"total":38500.0,"medio_pago":"tarjeta","reserva_id":null,"estado":"AUTORI
+
+El 201 prueba que ms-pagos propagó el token a ms-inventario: el simulador de
+inventario responde 401 a cualquier petición sin Authorization.
+Eventos (sub del token): HTTP 200 · WWW-Authenticate=None · [{"estado":"AUTORIZADA","fecha":"2026-12-11T03:14:47.896587Z","sub":"ana.cliente"}]

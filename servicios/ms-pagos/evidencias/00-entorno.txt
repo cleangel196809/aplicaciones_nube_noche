@@ -1,0 +1,15 @@
+
+$ kind version
+kind v0.33.0 go1.26.7 linux/amd64
+
+$ kubectl version
+Client Version: v1.37.3
+Kustomize Version: v5.8.1
+Server Version: v1.37.0
+
+$ docker version --format {{.Server.Version}}
+28.0.4
+
+$ k get nodes -o wide
+NAME                   STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION             CONTAINER-RUNTIME
+andino-control-plane   Ready    control-plane   85s   v1.37.0   172.18.0.2    <none>        Debian GNU/Linux 13 (trixie)   7.0.0-1020-azure (amd64)   containerd://2.3.4

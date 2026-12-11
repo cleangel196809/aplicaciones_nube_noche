@@ -28,8 +28,12 @@ def dependencias_sanas(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.fixture(autouse=True)
-def limpiar_cache_configuracion():
-    """Cada prueba lee el entorno desde cero."""
+def limpiar_cache_configuracion(monkeypatch):
+    """Cada prueba lee el entorno desde cero y usa el repositorio en memoria."""
+    monkeypatch.setenv("PAGOS_TIPO_REPOSITORIO", "memoria")
+    # Las pruebas de contrato no necesitan token; las de seguridad lo activan.
+    monkeypatch.setenv("PAGOS_SEGURIDAD_ACTIVA", "false")
+    monkeypatch.delenv("CONSUL_URL", raising=False)
     get_configuracion.cache_clear()
     yield
     get_configuracion.cache_clear()

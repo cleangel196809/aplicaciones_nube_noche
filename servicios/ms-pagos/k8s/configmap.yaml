@@ -1,0 +1,27 @@
+# Configuración NO sensible de ms-pagos (factor III). Cambiarla no exige reconstruir
+# la imagen: kubectl apply + kubectl rollout restart deploy/ms-pagos.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ms-pagos-config
+  labels: {app: ms-pagos}
+data:
+  PAGOS_ENTORNO: "dev"
+  PAGOS_NIVEL_LOG: "INFO"
+  PAGOS_TIPO_REPOSITORIO: "sql"
+  PAGOS_SEGURIDAD_ACTIVA: "true"
+  # Dentro del clúster se llama a los Services por su nombre DNS (puerto 80).
+  PAGOS_URL_CATALOGO: "http://ms-catalogo/api/v1"
+  PAGOS_URL_INVENTARIO: "http://ms-inventario/api/v1"
+  # En el sistema integrado: http://keycloak:8090/realms/mercadoandino/... (A08).
+  # En la prueba aislada de kind: el emisor de pruebas (k8s/pruebas/).
+  PAGOS_JWKS_URL: "http://emisor-pruebas/jwks"
+  PAGOS_EMISOR: "http://emisor-pruebas"
+  PAGOS_AUDIENCIA: "mercadoandino-api"
+  # Resiliencia (cambio en vivo: PAGOS_BREAKER_FALLOS)
+  PAGOS_BREAKER_FALLOS: "5"
+  PAGOS_BREAKER_RESET_SEGUNDOS: "15"
+  PAGOS_MAMPARO_MAX_CONCURRENTES: "20"
+  # Apagado elegante: 20 s < terminationGracePeriodSeconds (30 s) - preStop (5 s)
+  PAGOS_APAGADO_SEGUNDOS: "20"
+  PUERTO_SERVICIO: "8004"

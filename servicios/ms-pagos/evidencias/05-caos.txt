@@ -1,0 +1,120 @@
+HIPÓTESIS: si se elimina 1 de las 3 réplicas de ms-pagos con carga activa, el Service
+deja de enviarle tráfico, no aparecen respuestas 5xx y Kubernetes la reemplaza en < 30 s.
+ALCANCE: un pod de ms-pagos; namespace mercadoandino. INYECCIÓN: kubectl delete pod --wait=false.
+
+$ k get pods -l app=ms-pagos -o wide
+NAME                       READY   STATUS    RESTARTS   AGE    IP            NODE                   NOMINATED NODE   READINESS GATES
+ms-pagos-d8d5d8c46-brvdd   1/1     Running   0          2m3s   10.244.0.18   andino-control-plane   <none>           <none>
+ms-pagos-d8d5d8c46-k2zzh   1/1     Running   0          2m8s   10.244.0.17   andino-control-plane   <none>           <none>
+ms-pagos-d8d5d8c46-qm7vx   1/1     Running   0          119s   10.244.0.19   andino-control-plane   <none>           <none>
+
+$ kubectl delete pod ms-pagos-d8d5d8c46-brvdd --wait=false
+pod "ms-pagos-d8d5d8c46-brvdd" deleted from mercadoandino namespace
+OBSERVACIÓN: 3/3 réplicas listas de nuevo a los 8 s
+
+$ k get pods -l app=ms-pagos -o wide
+NAME                       READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+ms-pagos-d8d5d8c46-58q6f   1/1     Running   0          8s      10.244.0.21   andino-control-plane   <none>           <none>
+ms-pagos-d8d5d8c46-k2zzh   1/1     Running   0          2m16s   10.244.0.17   andino-control-plane   <none>           <none>
+ms-pagos-d8d5d8c46-qm7vx   1/1     Running   0          2m7s    10.244.0.19   andino-control-plane   <none>           <none>
+
+$ k get events --field-selector involvedObject.kind=Pod --sort-by=.lastTimestamp
+LAST SEEN   TYPE      REASON      OBJECT                               MESSAGE
+3m37s       Normal    Scheduled   pod/pagos-db-0                       Successfully assigned mercadoandino/pagos-db-0 to andino-control-plane
+3m37s       Normal    Pulling     pod/pagos-db-0                       Pulling image "postgres:17-alpine"
+3m34s       Normal    Started     pod/pagos-db-0                       Container started
+3m34s       Normal    Created     pod/pagos-db-0                       Container created
+3m34s       Normal    Pulled      pod/pagos-db-0                       Successfully pulled image "postgres:17-alpine" in 3.181s (3.181s including waiting). Image size: 120156930 bytes.
+3m32s       Warning   Unhealthy   pod/pagos-db-0                       Readiness probe failed: /run/postgresql:5432 - no response
+3m27s       Normal    Pulled      pod/ms-pagos-d8d5d8c46-grnmc         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Pulled      pod/ms-inventario-5968c67bd6-2s8wj   Container image "mercadoandino/pruebas-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Scheduled   pod/emisor-pruebas-d68d458c4-rkrwc   Successfully assigned mercadoandino/emisor-pruebas-d68d458c4-rkrwc to andino-control-plane
+3m27s       Normal    Pulled      pod/emisor-pruebas-d68d458c4-rkrwc   Container image "mercadoandino/pruebas-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Created     pod/emisor-pruebas-d68d458c4-rkrwc   Container created
+3m27s       Normal    Started     pod/emisor-pruebas-d68d458c4-rkrwc   Container started
+3m27s       Normal    Created     pod/ms-pagos-d8d5d8c46-grnmc         Container created
+3m27s       Normal    Scheduled   pod/ms-catalogo-6685dc7b-7d2zm       Successfully assigned mercadoandino/ms-catalogo-6685dc7b-7d2zm to andino-control-plane
+3m27s       Normal    Pulled      pod/ms-catalogo-6685dc7b-7d2zm       Container image "mercadoandino/pruebas-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Created     pod/ms-catalogo-6685dc7b-7d2zm       Container created
+3m27s       Normal    Started     pod/ms-catalogo-6685dc7b-7d2zm       Container started
+3m27s       Normal    Scheduled   pod/ms-pagos-d8d5d8c46-4prqx         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-4prqx to andino-control-plane
+3m27s       Normal    Scheduled   pod/ms-inventario-5968c67bd6-2s8wj   Successfully assigned mercadoandino/ms-inventario-5968c67bd6-2s8wj to andino-control-plane
+3m27s       Normal    Scheduled   pod/ms-pagos-d8d5d8c46-grnmc         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-grnmc to andino-control-plane
+3m27s       Normal    Created     pod/ms-inventario-5968c67bd6-2s8wj   Container created
+3m27s       Normal    Started     pod/ms-inventario-5968c67bd6-2s8wj   Container started
+3m27s       Normal    Pulled      pod/ms-pagos-d8d5d8c46-4prqx         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Pulled      pod/ms-pagos-d8d5d8c46-fn49r         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m27s       Normal    Created     pod/ms-pagos-d8d5d8c46-fn49r         Container created
+3m27s       Normal    Created     pod/ms-pagos-d8d5d8c46-4prqx         Container created
+3m27s       Normal    Scheduled   pod/ms-pagos-d8d5d8c46-fn49r         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-fn49r to andino-control-plane
+3m26s       Normal    Started     pod/ms-pagos-d8d5d8c46-4prqx         Container started
+3m26s       Normal    Started     pod/ms-pagos-d8d5d8c46-fn49r         Container started
+3m26s       Warning   Unhealthy   pod/ms-inventario-5968c67bd6-2s8wj   Readiness probe failed: Get "http://10.244.0.8:8000/health/ready": dial tcp 10.244.0.8:8000: connect: connection refused
+3m26s       Warning   Unhealthy   pod/ms-catalogo-6685dc7b-7d2zm       Readiness probe failed: Get "http://10.244.0.7:8000/health/ready": dial tcp 10.244.0.7:8000: connect: connection refused
+3m26s       Normal    Started     pod/ms-pagos-d8d5d8c46-grnmc         Container started
+3m26s       Warning   Unhealthy   pod/emisor-pruebas-d68d458c4-rkrwc   Readiness probe failed: Get "http://10.244.0.9:8000/health/ready": dial tcp 10.244.0.9:8000: connect: connection refused
+3m25s       Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-fn49r         Startup probe failed: Get "http://10.244.0.11:8004/health/live": dial tcp 10.244.0.11:8004: connect: connection refused
+3m23s       Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-4prqx         Startup probe failed: Get "http://10.244.0.10:8004/health/live": dial tcp 10.244.0.10:8004: connect: connection refused
+3m23s       Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-grnmc         Startup probe failed: Get "http://10.244.0.12:8004/health/live": dial tcp 10.244.0.12:8004: connect: connection refused
+3m6s        Normal    Scheduled   pod/carga-rollout-hzgjj              Successfully assigned mercadoandino/carga-rollout-hzgjj to andino-control-plane
+3m6s        Normal    Started     pod/carga-rollout-hzgjj              Container started
+3m6s        Normal    Pulled      pod/carga-rollout-hzgjj              Container image "mercadoandino/pruebas-pagos:1.0.0" already present on machine and can be accessed by the pod
+3m6s        Normal    Created     pod/carga-rollout-hzgjj              Container created
+2m41s       Normal    Scheduled   pod/ms-pagos-5c874454cc-z6944        Successfully assigned mercadoandino/ms-pagos-5c874454cc-z6944 to andino-control-plane
+2m41s       Normal    Started     pod/ms-pagos-5c874454cc-z6944        Container started
+2m41s       Normal    Created     pod/ms-pagos-5c874454cc-z6944        Container created
+2m41s       Normal    Pulled      pod/ms-pagos-5c874454cc-z6944        Container image "mercadoandino/ms-pagos:1.0.1" already present on machine and can be accessed by the pod
+2m39s       Warning   Unhealthy   pod/ms-pagos-5c874454cc-z6944        Startup probe failed: Get "http://10.244.0.14:8004/health/live": dial tcp 10.244.0.14:8004: connect: connection refused
+2m37s       Normal    Killing     pod/ms-pagos-d8d5d8c46-fn49r         Stopping container api
+2m37s       Normal    Scheduled   pod/ms-pagos-5c874454cc-84w6d        Successfully assigned mercadoandino/ms-pagos-5c874454cc-84w6d to andino-control-plane
+2m36s       Normal    Started     pod/ms-pagos-5c874454cc-84w6d        Container started
+2m36s       Normal    Created     pod/ms-pagos-5c874454cc-84w6d        Container created
+2m36s       Normal    Pulled      pod/ms-pagos-5c874454cc-84w6d        Container image "mercadoandino/ms-pagos:1.0.1" already present on machine and can be accessed by the pod
+2m33s       Warning   Unhealthy   pod/ms-pagos-5c874454cc-84w6d        Startup probe failed: Get "http://10.244.0.15:8004/health/live": dial tcp 10.244.0.15:8004: connect: connection refused
+2m30s       Normal    Scheduled   pod/ms-pagos-5c874454cc-k265w        Successfully assigned mercadoandino/ms-pagos-5c874454cc-k265w to andino-control-plane
+2m30s       Normal    Started     pod/ms-pagos-5c874454cc-k265w        Container started
+2m30s       Normal    Killing     pod/ms-pagos-d8d5d8c46-4prqx         Stopping container api
+2m30s       Normal    Pulled      pod/ms-pagos-5c874454cc-k265w        Container image "mercadoandino/ms-pagos:1.0.1" already present on machine and can be accessed by the pod
+2m30s       Normal    Created     pod/ms-pagos-5c874454cc-k265w        Container created
+2m28s       Warning   Unhealthy   pod/ms-pagos-5c874454cc-k265w        Startup probe failed: Get "http://10.244.0.16:8004/health/live": dial tcp 10.244.0.16:8004: connect: connection refused
+2m26s       Normal    Killing     pod/ms-pagos-d8d5d8c46-grnmc         Stopping container api
+2m21s       Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-grnmc         Readiness probe failed: Get "http://10.244.0.12:8004/health/ready": dial tcp 10.244.0.12:8004: connect: connection refused
+2m16s       Normal    Scheduled   pod/ms-pagos-d8d5d8c46-k2zzh         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-k2zzh to andino-control-plane
+2m15s       Normal    Pulled      pod/ms-pagos-d8d5d8c46-k2zzh         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+2m15s       Normal    Started     pod/ms-pagos-d8d5d8c46-k2zzh         Container started
+2m15s       Normal    Created     pod/ms-pagos-d8d5d8c46-k2zzh         Container created
+2m14s       Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-k2zzh         Startup probe failed: Get "http://10.244.0.17:8004/health/live": dial tcp 10.244.0.17:8004: connect: connection refused
+2m11s       Normal    Started     pod/ms-pagos-d8d5d8c46-brvdd         Container started
+2m11s       Normal    Killing     pod/ms-pagos-5c874454cc-k265w        Stopping container api
+2m11s       Normal    Created     pod/ms-pagos-d8d5d8c46-brvdd         Container created
+2m11s       Normal    Pulled      pod/ms-pagos-d8d5d8c46-brvdd         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+2m11s       Normal    Scheduled   pod/ms-pagos-d8d5d8c46-brvdd         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-brvdd to andino-control-plane
+2m9s        Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-brvdd         Startup probe failed: Get "http://10.244.0.18:8004/health/live": dial tcp 10.244.0.18:8004: connect: connection refused
+2m7s        Normal    Scheduled   pod/ms-pagos-d8d5d8c46-qm7vx         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-qm7vx to andino-control-plane
+2m7s        Normal    Killing     pod/ms-pagos-5c874454cc-84w6d        Stopping container api
+2m7s        Normal    Pulled      pod/ms-pagos-d8d5d8c46-qm7vx         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+2m7s        Normal    Created     pod/ms-pagos-d8d5d8c46-qm7vx         Container created
+2m7s        Normal    Started     pod/ms-pagos-d8d5d8c46-qm7vx         Container started
+2m6s        Warning   Unhealthy   pod/ms-pagos-5c874454cc-k265w        Readiness probe failed: Get "http://10.244.0.16:8004/health/ready": dial tcp 10.244.0.16:8004: connect: connection refused
+2m5s        Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-qm7vx         Startup probe failed: Get "http://10.244.0.19:8004/health/live": dial tcp 10.244.0.19:8004: connect: connection refused
+2m3s        Normal    Killing     pod/ms-pagos-5c874454cc-z6944        Stopping container api
+33s         Normal    Scheduled   pod/carga-caos-dnkv7                 Successfully assigned mercadoandino/carga-caos-dnkv7 to andino-control-plane
+32s         Normal    Pulled      pod/carga-caos-dnkv7                 Container image "mercadoandino/pruebas-pagos:1.0.0" already present on machine and can be accessed by the pod
+32s         Normal    Created     pod/carga-caos-dnkv7                 Container created
+32s         Normal    Started     pod/carga-caos-dnkv7                 Container started
+8s          Normal    Killing     pod/ms-pagos-d8d5d8c46-brvdd         Stopping container api
+8s          Normal    Scheduled   pod/ms-pagos-d8d5d8c46-58q6f         Successfully assigned mercadoandino/ms-pagos-d8d5d8c46-58q6f to andino-control-plane
+7s          Normal    Started     pod/ms-pagos-d8d5d8c46-58q6f         Container started
+7s          Normal    Created     pod/ms-pagos-d8d5d8c46-58q6f         Container created
+7s          Normal    Pulled      pod/ms-pagos-d8d5d8c46-58q6f         Container image "mercadoandino/ms-pagos:1.0.0" already present on machine and can be accessed by the pod
+5s          Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-58q6f         Startup probe failed: Get "http://10.244.0.21:8004/health/live": dial tcp 10.244.0.21:8004: connect: connection refused
+2s          Warning   Unhealthy   pod/ms-pagos-d8d5d8c46-brvdd         Readiness probe failed: Get "http://10.244.0.18:8004/health/ready": dial tcp 10.244.0.18:8004: connect: connection refused
+
+Carga de Locust durante el experimento (30 usuarios, 90 s):
+GET /api/v1/autorizaciones           n=  2091 fallos=   0 p50=    5 ms p95=   17 ms p99=   52 ms
+GET /api/v1/autorizaciones/{id}      n=  6406 fallos=   0 p50=    3 ms p95=   11 ms p99=   42 ms
+POST /api/v1/autorizaciones          n=  6409 fallos=   0 p50=   10 ms p95=   33 ms p99=   77 ms
+Aggregated                           n= 14906 fallos=   0 p50=    7 ms p95=   24 ms p99=   59 ms
+
+TOTAL peticiones=14906 fallos=0 respuestas_5xx=0 p50=7 ms p95=24 ms p99=59 ms
+SLO de latencia (p95 < 300 ms): CUMPLE

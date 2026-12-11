@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-pagos
+  labels: {app: ms-pagos}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5          # rollout undo necesita las versiones anteriores
+  strategy:
+    type: RollingUpdate
+    # Nunca baja de 3 réplicas listas: primero sube una nueva y, solo cuando está
+    # lista (readiness), retira una vieja. Cero cortes durante el despliegue.
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: ms-pagos}
+  template:
+    metadata:
+      labels: {app: ms-pagos}
+    spec:
+      # Apagado: preStop (5 s, el Service deja de enviar tráfico) + uvicorn termina las
+      # autorizaciones en curso (PAGOS_APAGADO_SEGUNDOS=20) = 25 s < 30 s. Si el periodo
+      # fuera menor, Kubernetes mataría (SIGKILL) un cobro a la mitad.
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: mercadoandino/ms-pagos:1.0.0   # versión fija, nunca :latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8004}
+          envFrom:
+            - configMapRef: {name: ms-pagos-config}
+            - secretRef: {name: ms-pagos-secret}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          # startup: hasta 60 s para arrancar antes de que liveness empiece a juzgar.
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # liveness: SOLO el proceso. Nunca la base: si la base cae, reiniciar los 3
+          # pods no la arregla y convierte una falla parcial en caída total.
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # readiness: toca la base (SELECT 1). Si falla, 503 y el pod sale del Service
+          # sin reiniciarse; vuelve solo cuando la base responde.
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

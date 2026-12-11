@@ -1,0 +1,37 @@
+# Carga con Locust DENTRO del clúster: pasa por el Service, así reparte entre las 3
+# réplicas (un port-forward pegaría toda la carga a un solo pod).
+# La duración y los usuarios se cambian con: make carga DURACION=3m USUARIOS=50
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: carga-pagos
+  labels: {rol: prueba}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels: {rol: prueba, app: carga-pagos}
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: locust
+          image: mercadoandino/pruebas-pagos:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - >-
+              locust -f /pruebas/locustfile.py --headless
+              -u "$USUARIOS" -r 10 -t "$DURACION" --host http://ms-pagos
+              --csv /tmp/resultado --exit-code-on-error 0
+              && echo "=== resultado_stats.csv ===" && cat /tmp/resultado_stats.csv
+              && echo "=== resultado_failures.csv ===" && cat /tmp/resultado_failures.csv
+          env:
+            - {name: USUARIOS, value: "50"}
+            - {name: DURACION, value: "3m"}
+            - {name: EMISOR_TOKENS, value: "http://emisor-pruebas"}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 200m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}

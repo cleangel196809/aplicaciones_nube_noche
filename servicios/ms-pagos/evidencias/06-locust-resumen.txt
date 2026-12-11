@@ -1,0 +1,8 @@
+Locust: 50 usuarios durante 3m, dentro del clúster, a través del Service ms-pagos
+GET /api/v1/autorizaciones           n=  6402 fallos=   0 p50=    9 ms p95=   73 ms p99=  140 ms
+GET /api/v1/autorizaciones/{id}      n= 19704 fallos=   0 p50=    5 ms p95=   64 ms p99=   98 ms
+POST /api/v1/autorizaciones          n= 19704 fallos=   0 p50=   17 ms p95=  130 ms p99=  230 ms
+Aggregated                           n= 45810 fallos=   0 p50=   10 ms p95=   90 ms p99=  180 ms
+
+TOTAL peticiones=45810 fallos=0 respuestas_5xx=0 p50=10 ms p95=90 ms p99=180 ms
+SLO de latencia (p95 < 300 ms): CUMPLE

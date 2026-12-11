@@ -1,0 +1,6 @@
+# Base SQLite local (se recrea al arrancar). Nunca se versiona.
+data/
+*.db
+coverage.xml
+.coverage
+htmlcov/

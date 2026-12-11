@@ -1,0 +1,129 @@
+# SOLO PARA PROBAR ms-pagos AISLADO EN kind (no es parte del despliegue real).
+# Reemplazan a ms-catalogo (A01), ms-inventario (A02) y Keycloak (A08) con los MISMOS
+# nombres de Service, así ms-pagos no cambia nada cuando lleguen los servicios reales.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-catalogo
+  labels: {app: ms-catalogo, rol: prueba}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ms-catalogo}
+  template:
+    metadata:
+      labels: {app: ms-catalogo, rol: prueba}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: simulador
+          image: mercadoandino/pruebas-pagos:1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: ROL, value: catalogo}
+            - {name: EMISOR, value: "http://emisor-pruebas"}
+          ports:
+            - {name: http, containerPort: 8000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-catalogo
+spec:
+  selector: {app: ms-catalogo}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-inventario
+  labels: {app: ms-inventario, rol: prueba}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ms-inventario}
+  template:
+    metadata:
+      labels: {app: ms-inventario, rol: prueba}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: simulador
+          image: mercadoandino/pruebas-pagos:1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: ROL, value: inventario}
+            - {name: EMISOR, value: "http://emisor-pruebas"}
+          ports:
+            - {name: http, containerPort: 8000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-inventario
+spec:
+  selector: {app: ms-inventario}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emisor-pruebas
+  labels: {app: emisor-pruebas, rol: prueba}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: emisor-pruebas}
+  template:
+    metadata:
+      labels: {app: emisor-pruebas, rol: prueba}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: simulador
+          image: mercadoandino/pruebas-pagos:1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: ROL, value: emisor}
+            - {name: EMISOR, value: "http://emisor-pruebas"}
+          ports:
+            - {name: http, containerPort: 8000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: emisor-pruebas
+spec:
+  selector: {app: emisor-pruebas}
+  ports:
+    - {name: http, port: 80, targetPort: http}
